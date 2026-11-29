@@ -100,19 +100,19 @@ describe("Phase 3A.1B — synthetic export projections", () => {
     // Synthetic identities; no live records or confidential instruments.
     const ledger = [
       [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3],
-      [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [1,0,0,1,3],
+      [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [2,0,0,1,3],
       [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4],
-      [4,1,1,0,4], [2,1,1,0,5], [0,2,2,0,3], [1,0,0,1,3],
+      [2,1,1,0,4], [2,1,1,0,5], [0,2,2,0,3], [2,0,0,1,3],
     ];
     const items = [
-      ["A1.1",2,5,1,3], ["A1.2",4,5,1,3], ["A1.3",5,5,1,4],
+      ["A1.1",7,5,1,3], ["A1.2",4,5,1,3], ["A1.3",5,5,1,4],
       ["A1.4",6,5,1,4], ["A2",8,20,1,4], ["A3.1",10,5,1,3],
       ["A3.2",12,5,1,3], ["A3.3",14,5,1,3], ["A4.1",15,20,2,12],
       ["A4.2",15,10,2,2], ["A5",16,15,1,4],
     ] as const;
     const weeks: WeekForm[] = ledger.map((hours, i) => {
       const week = i + 1;
-      const due = items.filter(item => item[1] === week);
+      const due = items.filter(item => item[1] === week || (item[0] === "A1.1" && week === 2));
       return {
         ...teaching(week), lectureHours: String(hours[0]), tutorialHours: String(hours[1]),
         practiceHours: String(hours[2]), otherHours: String(hours[3]), selfStudyHours: String(hours[4]),
@@ -133,6 +133,9 @@ describe("Phase 3A.1B — synthetic export projections", () => {
     const doc = document("TSA301", weeks, clos, assessments);
     expect(doc.weeklyPlan).toHaveLength(16);
     expect(doc.weeklyPlan.map(w => w.id)).toEqual(weeks.map(w => w.id));
+    expect(doc.weeklyPlan[7]?.lectureHours).toBe("2");
+    expect(doc.weeklyPlan[12]?.lectureHours).toBe("2");
+    expect(doc.weeklyPlan[15]?.lectureHours).toBe("2");
     expect(doc.assessments).toHaveLength(11);
     expect(doc.totals.assessmentWeight).toBe(100);
     expect(doc.totals.courseContentSlt).toBe(120);

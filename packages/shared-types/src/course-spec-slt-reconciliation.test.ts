@@ -85,3 +85,60 @@ test("separate ledger cannot discard scheduled assessment-only hours", () => {
   expect(result.blocking).toContain("weekly-exceeds-declared");
   expect(result.blocking).toContain("total-mismatch");
 });
+
+describe("TSA-R4 candidate inclusive subledger (synthetic identities)", () => {
+  const ledger = [
+    [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3],
+    [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [2,0,0,1,3],
+    [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4],
+    [2,1,1,0,4], [2,1,1,0,5], [0,2,2,0,3], [2,0,0,1,3],
+  ] as const;
+  const weeks: CourseSpecReadinessWeek[] = ledger.map(([l,t,p,o,i], n) => ({
+    ...teaching(7), id: "week-" + (n+1), lectureHours:l, tutorialHours:t,
+    practiceHours:p, otherHours:o, selfStudyHours:i,
+    sessionType: [2,4,5,6,7,8,10,12,14,15,16].includes(n+1) ? "teaching_and_assessment" : "teaching",
+    assessment: "Synthetic evidence",
+  }));
+  const clos = [34,40,32,14].map((h,n) => ({...clo(h), code:"CLO"+(n+1)}));
+  const items = [["A1.1",1,3],["A1.2",1,3],["A1.3",1,4],["A1.4",1,4],
+    ["A2",1,4],["A3.1",1,3],["A3.2",1,3],["A3.3",1,3],["A4.1",2,12],
+    ["A4.2",2,2],["A5",1,4]] as const;
+  const assessments = items.map(([id,s,i]) => ({...assessment(s,i),id}));
+  const allocations = [
+    [2,"A1.1",.5,2], [4,"A1.2",1,3], [5,"A1.3",1,4], [6,"A1.4",1,4],
+    [7,"A1.1",.5,1], [7,"A2",0,1], [8,"A2",1,3],
+    [9,"A3.1",0,2], [9,"A4.1",0,2], [10,"A3.1",1,1], [10,"A4.1",0,2],
+    [11,"A3.2",0,2], [11,"A4.1",0,1], [12,"A3.2",1,1], [12,"A4.1",0,2],
+    [13,"A3.3",0,2], [13,"A4.1",0,2], [14,"A3.3",1,1], [14,"A4.1",0,2.5],
+    [14,"A4.2",0,1.5], [15,"A4.1",2,.5], [15,"A4.2",2,.5], [15,"A5",0,1], [16,"A5",1,3],
+  ] as const;
+  const rows = allocations.map(([w,assessmentId,supervisedHours,independentHours]) =>
+    ({weekId:"week-"+w,assessmentId,supervisedHours,independentHours}));
+  const run = (inclusiveAllocations = rows) => reconcileCourseSpecSlt(weeks,clos,assessments,{
+    declaredHours:120,accountingMode:"inclusive",requireCloAllocation:true,requireAssessmentAllocation:true,inclusiveAllocations,
+  });
+  test("accepted candidate reconciles all 24 pairs and 16 sessions without double-counting", () => {
+    const r = run();
+    expect(rows).toHaveLength(24);
+    expect(r.weeklyTotal).toBe(120);
+    expect(r.cloTotal).toBe(120);
+    expect(r.assessmentTotal).toBe(58);
+    expect(r.separateTotal).toBe(178);
+    expect(r.instructionalWeeks).toBe(16);
+    expect(r.blocking).toEqual([]);
+    expect(r.warnings).toContain("verify-assessment-overlap");
+  });
+  test("matching aggregate totals cannot hide an overloaded week", () => {
+    const moved = rows.map(x => x.assessmentId === "A4.2" && x.weekId === "week-14" ? {...x,weekId:"week-13"} : x);
+    expect(run(moved).blocking).toContain("inclusive-allocation-exceeds-week");
+  });
+  test("duplicates, missing allocations and unknown identities reject", () => {
+    expect(run([...rows,rows[0]!]).blocking).toContain("duplicate-inclusive-allocation");
+    expect(run(rows.slice(1)).blocking).toContain("inclusive-allocation-assessment-mismatch");
+    expect(run(rows.map((x,i)=>i===0?{...x,assessmentId:"inactive-or-unknown"}:x)).blocking).toContain("orphan-inclusive-allocation");
+  });
+  test("negative time and unspecified candidate mode reject", () => {
+    expect(run(rows.map((x,i)=>i===0?{...x,independentHours:-1}:x)).blocking).toContain("invalid-inclusive-allocation-hours");
+    expect(reconcileCourseSpecSlt(weeks,clos,assessments,{declaredHours:120,inclusiveAllocations:rows}).blocking).toContain("inclusive-allocation-mode-unconfirmed");
+  });
+});

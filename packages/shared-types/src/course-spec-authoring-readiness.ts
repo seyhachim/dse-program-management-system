@@ -42,6 +42,7 @@ export type CourseSpecReadinessClo = {
 };
 
 export type CourseSpecReadinessAssessment = {
+  id?: string;
   status: "active" | "inactive";
   cloCodes: readonly string[];
   physicalSltHours?: number | string | null;
@@ -50,6 +51,7 @@ export type CourseSpecReadinessAssessment = {
 };
 
 export type CourseSpecReadinessWeek = {
+  id?: string;
   topic: string;
   sessionType?: CourseSpecSessionType | null;
   cloCodes: readonly string[];
@@ -296,6 +298,15 @@ export type CourseSpecSltOptions = {
   maxInstructionalWeeks?: number;
   requireCloAllocation?: boolean;
   requireAssessmentAllocation?: boolean;
+  /** Explicit candidate allocations by stable source identity. Optional until
+   * the version-bound accounting policy and persistence are authorized.
+   * Providing this ledger never establishes institutional approval. */
+  inclusiveAllocations?: readonly {
+    weekId: string;
+    assessmentId: string;
+    supervisedHours: number;
+    independentHours: number;
+  }[];
 };
 
 function suppliedSltHour(value: SltHour): boolean {
@@ -313,6 +324,69 @@ function assessmentHours(item: CourseSpecReadinessAssessment): SltHour[] {
 const sumHours = (values: readonly SltHour[]) => values.reduce<number>((sum, value) => sum + numericHour(value), 0);
 // Technical tolerance only, not an institutional rounding rule.
 const sameHours = (a: number, b: number) => Math.abs(a - b) < 1e-8;
+
+/** Check an explicitly supplied inclusive assessment subledger against the
+ * same source weeks/items. This verifies arithmetic, not overlapping real
+ * activities or academic policy. Missing IDs, orphan/inactive links and
+ * duplicated allocation pairs fail closed. No automatic distribution. */
+function inclusiveAllocationErrors(
+  weeks: readonly CourseSpecReadinessWeek[],
+  assessments: readonly CourseSpecReadinessAssessment[],
+  allocations: NonNullable<CourseSpecSltOptions["inclusiveAllocations"]>,
+): string[] {
+  const errors = new Set<string>();
+  const byWeek = new Map<string, [number, number]>();
+  const byItem = new Map<string, [number, number]>();
+  const weekIds = new Set<string>();
+  const itemIds = new Set<string>();
+  for (const week of weeks) {
+    if (!week.id || weekIds.has(week.id)) errors.add("invalid-inclusive-week-identity");
+    else weekIds.add(week.id);
+  }
+  for (const item of assessments) {
+    if (!item.id || itemIds.has(item.id)) errors.add("invalid-inclusive-assessment-identity");
+    else itemIds.add(item.id);
+  }
+  const pairs = new Set<string>();
+  function add(map: Map<string, [number, number]>, id: string, supervised: number, independent: number) {
+    const prior = map.get(id) ?? [0, 0];
+    map.set(id, [prior[0] + supervised, prior[1] + independent]);
+  }
+  for (const row of allocations) {
+    const pair = JSON.stringify([row.weekId, row.assessmentId]);
+    if (pairs.has(pair)) errors.add("duplicate-inclusive-allocation");
+    pairs.add(pair);
+    if (!weekIds.has(row.weekId) || !itemIds.has(row.assessmentId)) {
+      errors.add("orphan-inclusive-allocation");
+      continue;
+    }
+    if (![row.supervisedHours, row.independentHours].every(n => Number.isFinite(n) && n >= 0)) {
+      errors.add("invalid-inclusive-allocation-hours");
+      continue;
+    }
+    add(byWeek, row.weekId, row.supervisedHours, row.independentHours);
+    add(byItem, row.assessmentId, row.supervisedHours, row.independentHours);
+  }
+  for (const week of weeks) {
+    if (!week.id) continue;
+    const [s, i] = byWeek.get(week.id) ?? [0, 0];
+    const contact = sumHours(weekHours(week).slice(0, 4));
+    const independent = numericHour(week.selfStudyHours);
+    if ((s > contact && !sameHours(s, contact)) || (i > independent && !sameHours(i, independent))) {
+      errors.add("inclusive-allocation-exceeds-week");
+    }
+  }
+  for (const item of assessments) {
+    if (!item.id) continue;
+    const [s, i] = byItem.get(item.id) ?? [0, 0];
+    if (assessmentHours(item).some(h => !suppliedSltHour(h)) ||
+        !sameHours(s, sumHours(assessmentHours(item).slice(0, 2))) ||
+        !sameHours(i, numericHour(item.independentSltHours))) {
+      errors.add("inclusive-allocation-assessment-mismatch");
+    }
+  }
+  return [...errors];
+}
 
 /**
  * Read-only reconciliation. Weekly-inclusive and instructional-plus-assessment
@@ -362,6 +436,10 @@ export function reconcileCourseSpecSlt(
   if (assessmentTotal > 0 && weeklyTotal > 0) warnings.push("verify-assessment-overlap");
   if (declared != null && sameHours(weeklyTotal, declared) && !inclusiveFeasible) warnings.push("assessment-components-exceed-weekly-ledger");
   if (declared != null && sameHours(separateTotal, declared) && !separateFeasible) warnings.push("assessment-only-sessions-exceed-assessment-ledger");
+  if (options.inclusiveAllocations !== undefined) {
+    if (options.accountingMode !== "inclusive") blocking.push("inclusive-allocation-mode-unconfirmed");
+    blocking.push(...inclusiveAllocationErrors(planned, activeAssessments, options.inclusiveAllocations));
+  }
   if (!options.accountingMode) warnings.push("accounting-policy-unconfirmed");
   if (options.minInstructionalWeeks != null && instructional.length < options.minInstructionalWeeks) blocking.push("instructional-weeks-below-policy");
   if (options.maxInstructionalWeeks != null && instructional.length > options.maxInstructionalWeeks) blocking.push("instructional-weeks-above-policy");
