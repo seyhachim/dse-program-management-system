@@ -4,18 +4,28 @@ import { requireAuth } from "../../core/auth/middleware.ts";
 import { prisma } from "../../core/db/prisma.ts";
 import { createExamVariantManagementService, ExamVariantAccessError, ExamVariantConflictError } from "../../core/academic/exam-variant-management.ts";
 import type { AuthUser } from "../../core/auth/token.ts";
+import { validateNeonStagingAuthEnvironment } from "../../core/config/auth.ts";
+import { validateStagingTarget, verifyStagingDatabase } from "../../../scripts/verify-staging-db.ts";
 
-type Env = Partial<Record<"NODE_ENV"|"DATABASE_URL"|"EXAM_VARIANT_WORKSPACE_ENABLED"|"EXAM_VARIANT_PROPOSAL_KEY", string>>;
-/** Explicitly non-production, loopback disposable database only. This is not
- * a production feature flag; Phase 3 must implement the release interlock. */
+type Env = NodeJS.ProcessEnv;
+/** Disposable local CI or the single registered synthetic hosted pilot only.
+ * Hosted startup independently verifies the actual database marker before listen.
+ * This is not a production assessment release or policy activation flag. */
 export function examWorkspacePilotKey(env: Env): Buffer | null {
-  if (env.EXAM_VARIANT_WORKSPACE_ENABLED !== "true" || !["development","test"].includes(env.NODE_ENV ?? "")) return null;
+  if (env.EXAM_VARIANT_WORKSPACE_ENABLED !== "true") return null;
   try {
-    const url = new URL(env.DATABASE_URL ?? "");
-    if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") return null;
-    if (!["localhost","127.0.0.1"].includes(url.hostname) || !["/dse_ci","/dse_exam_uat"].includes(url.pathname)) return null;
     const raw = env.EXAM_VARIANT_PROPOSAL_KEY ?? "";
     if (!/^[a-fA-F0-9]{64}$/.test(raw)) return null;
+    if (env.DSE_EXAM_UAT_ENVIRONMENT === "true") {
+      if (env.NODE_ENV !== "production" || env.AUTH_MODE !== "neon-staging") return null;
+      validateNeonStagingAuthEnvironment(env);
+      validateStagingTarget(env);
+    } else {
+      if (!["development","test"].includes(env.NODE_ENV ?? "")) return null;
+      const url = new URL(env.DATABASE_URL ?? "");
+      if (url.protocol !== "postgresql:" && url.protocol !== "postgres:") return null;
+      if (!["localhost","127.0.0.1"].includes(url.hostname) || !["/dse_ci","/dse_exam_uat"].includes(url.pathname)) return null;
+    }
     return Buffer.from(raw, "hex");
   } catch { return null; }
 }
@@ -41,6 +51,26 @@ export function createExamVariantWorkspaceRouter(env: Env = process.env): Router
     next();
   });
   router.use("/exam-variants", requireAuth);
+  // Recheck the actual database identity before any hosted domain operation.
+  // Reuses the existing read-only marker check; never log a URL or raw error.
+  if (service && env.DSE_EXAM_UAT_ENVIRONMENT === "true") {
+    router.use("/exam-variants", async (_req: Request, res: Response, next) => {
+      try {
+        const identity = validateStagingTarget(env);
+        await verifyStagingDatabase(identity, async () => {
+          const rows = await prisma.$queryRaw<Array<{ databaseName: string; databaseMarker: string | null }>>`
+            SELECT current_database()::text AS "databaseName",
+              shobj_description(oid, 'pg_database')::text AS "databaseMarker"
+            FROM pg_database WHERE datname=current_database()`;
+          if (rows.length !== 1) throw new Error("Cannot verify exam staging database");
+          return rows[0]!;
+        });
+        next();
+      } catch {
+        res.status(503).json({error:"Examination staging identity unavailable"});
+      }
+    });
+  }
   function endpoint(operation: (actor: AuthUser, data: unknown) => Promise<unknown>) {
     return async (req: Request, res: Response) => {
       try { res.json(await operation(req.user!, req.body)); }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { resolveAuthConfig } from "./auth.ts";
+import { EXAM_UAT_STAGING_IDENTITY, resolveAuthConfig } from "./auth.ts";
 
 function env(values: Record<string, string | undefined>): NodeJS.ProcessEnv {
   return { ...values };
@@ -125,5 +125,32 @@ describe("staging-only Neon auth — production Supabase is unaffected", () => {
     for (const override of variants) {
       expect(() => resolveAuthConfig(env({ ...neonStaging, ...override }))).toThrow();
     }
+  });
+});
+
+describe("dedicated hosted exam staging identity", () => {
+  const identity = EXAM_UAT_STAGING_IDENTITY;
+  const exam = { ...neonStaging, DSE_EXAM_UAT_ENVIRONMENT: "true",
+    DSE_STAGING_DB_HOST: identity.host, DSE_STAGING_DB_NAME: identity.database,
+    DSE_STAGING_DB_MARKER: identity.marker, NEON_AUTH_BASE_URL: identity.issuer,
+    DATABASE_URL: "postgresql://synthetic:synthetic@" + identity.host + "/" + identity.database + "?sslmode=require" };
+  test("accepts only the explicitly opted-in exact independent exam identity", () => {
+    expect(resolveAuthConfig(exam)).toEqual({ mode: "neon-staging", neonAuthBaseUrl: identity.issuer });
+    expect(() => resolveAuthConfig({ ...exam, DSE_EXAM_UAT_ENVIRONMENT: undefined })).toThrow();
+    expect(() => resolveAuthConfig({ ...neonStaging, DSE_EXAM_UAT_ENVIRONMENT: "true" })).toThrow();
+  });
+  test("rejects wrong issuer, database, schema, credentials, or unsafe CORS", () => {
+    for (const override of [
+      { NEON_AUTH_BASE_URL: neonStaging.NEON_AUTH_BASE_URL },
+      { DSE_STAGING_DB_MARKER: neonStaging.DSE_STAGING_DB_MARKER },
+      { DSE_STAGING_DB_HOST: neonStaging.DSE_STAGING_DB_HOST },
+      { DATABASE_URL: neonStaging.DATABASE_URL },
+      { DATABASE_URL: exam.DATABASE_URL + "&schema=private" },
+      { DATABASE_URL: exam.DATABASE_URL.replace("sslmode=require", "sslmode=disable") },
+      { CORS_ORIGIN: "https://staging.example.com,*" },
+      { CORS_ORIGIN: "https://staging.example.com/login" },
+      { CORS_ORIGIN: "http://staging.example.com" },
+      { SUPABASE_SERVICE_ROLE_KEY: "synthetic-forbidden" },
+    ]) expect(() => resolveAuthConfig({ ...exam, ...override })).toThrow();
   });
 });

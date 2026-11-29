@@ -1,0 +1,13 @@
+# Dedicated hosted examination UAT (#1371 / #1389)
+
+Status: separate Neon Free project provisioned, empty application database identity verified, Better Auth provisioned with public sign-up and localhost disabled. No Render or Vercel deployment yet. The existing shared staging environment is not a target.
+
+## Safety gate
+The explicit pilot uses the existing Neon staging authentication verifier, registered exact database hostname/name/marker/issuer, TLS, explicit one HTTPS CORS origin, mandatory forbidden-production-host list and a staging DB identity check before migrations and server listen. The exam route also rechecks the actual database marker after authentication and before domain operations. Both DSE_EXAM_UAT_ENVIRONMENT and EXAM_VARIANT_WORKSPACE_ENABLED must be true, AUTH_MODE must be neon-staging, NODE_ENV production, proposal key server-only random 32 bytes. Existing local disposable CI and original staging behavior are preserved. Never enable dev JWTs on public hosts. No official result publication or CLO policy activation.
+
+## Deployment sequence (not executed)
+1. Confirm free workspace usage, spending limit and isolated Render/Vercel frontend origins. Do not reuse the shared staging or unrelated preview service. Use a dedicated free Render service, autoDeploy no, pinned reviewed commit, build command from existing staging; no secrets in Git.
+2. Configure server-only staging DB URL, registered exact host, database, marker, forbidden live database hosts, isolated auth issuer, one exact CORS origin, disabled Telegram/email/other integrations, random proposal key. Use preflight before canonical Prisma migration deploy and verify security afterward. Seed only synthetic fixtures. No data import.
+3. Frontend currently uses exact old staging allowlists in auth-config.mjs and staging-auth route. Add a reviewed exact new frontend and API origin profile once actual hosting addresses are available, including tests, no open proxy and no production credentials. Establish independent synthetic lecturer/reviewer/outsider accounts via supported auth admin workflow; map only synthetic users to authorized PMS roles. Do not commit credentials.
+4. Authenticate on isolated frontend; verify M1 A/B, M2 A/B/C, exact midterm/final assignment, six instrument identities, independent moderation, mark corrections/zero/missing, direct/supporting CLO preview, cross-scope denial and confidentiality. Check no canonical results or official QA snapshots written. Capture sanitized proof, restart persistence and fail-closed conditions.
+5. Keep drafts; require academic moderation, authorized RUPP scale and CLO policy, publication/finalization and review before any production release.
