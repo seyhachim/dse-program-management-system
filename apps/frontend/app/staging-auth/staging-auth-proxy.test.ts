@@ -19,7 +19,7 @@ describe("staging auth first-party proxy is fail-closed", () => {
       expect(handler).toContain(path);
     }
     expect(handler).toContain("ALLOWED[action] !== request.method");
-    expect(handler).toContain('origin !== STAGING_ORIGIN');
+    expect(handler).toContain('origin !== approvedOrigin');
   });
 
   test("does not forward user-controlled proxy host headers to Neon", () => {
@@ -30,5 +30,16 @@ describe("staging auth first-party proxy is fail-closed", () => {
     expect(handler).toContain('redirect: "manual"');
     expect(handler).toContain('upstream.headers.getSetCookie()');
     expect(handler).toContain('"Cache-Control": "private, no-store, max-age=0"');
+  });
+});
+
+describe("dedicated exam preview proxy", () => {
+  test("requires the registered host and forbids signup", () => {
+    expect(handler).toContain("isExamPreview(process.env)");
+    expect(handler).toContain("request.nextUrl.origin === EXAM_PREVIEW.origin");
+    expect(handler).toContain('request.headers.get("host") === EXAM_PREVIEW.host');
+    expect(handler).toContain('exam && action === "sign-up/email"');
+    expect(handler).toContain("exam ? EXAM_PREVIEW.issuer : NEON_AUTH");
+    expect(handler).toContain("exam ? EXAM_PREVIEW.origin : STAGING_ORIGIN");
   });
 });

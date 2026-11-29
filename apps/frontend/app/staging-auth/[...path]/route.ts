@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { EXAM_PREVIEW, isExamPreview } from "../../../exam-preview-profile.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,11 @@ const ALLOWED: Record<string, string> = {
 };
 
 function approved(request: NextRequest): boolean {
+  if (process.env.NEXT_PUBLIC_EXAM_UAT_MODE === "true") {
+    return isExamPreview(process.env) &&
+      request.nextUrl.origin === EXAM_PREVIEW.origin &&
+      request.headers.get("host") === EXAM_PREVIEW.host;
+  }
   return process.env.VERCEL_ENV === "preview" &&
     process.env.NEXT_PUBLIC_STAGING_MODE === "true" &&
     process.env.NEXT_PUBLIC_AUTH_MODE === "neon-staging" &&
@@ -40,19 +46,24 @@ async function proxy(request: NextRequest, context: RouteContext): Promise<Respo
   const { path } = await context.params;
   const action = Array.isArray(path) ? path.join("/") : "";
   if (ALLOWED[action] !== request.method) return new Response(null, { status: 404 });
+  const exam = process.env.NEXT_PUBLIC_EXAM_UAT_MODE === "true";
+  // No public account creation in the independent examination pilot.
+  if (exam && action === "sign-up/email") return new Response(null, { status: 404 });
+  const approvedOrigin = exam ? EXAM_PREVIEW.origin : STAGING_ORIGIN;
+  const upstreamAuth = exam ? EXAM_PREVIEW.issuer : NEON_AUTH;
 
   // A user-supplied Host / X-Forwarded-Host must NEVER be passed to Neon Auth.
   // POSTs must originate from the exact staging preview, not an attacker site.
   const origin = request.headers.get("origin");
-  if (origin && origin !== STAGING_ORIGIN) return new Response(null, { status: 403 });
-  if (request.method === "POST" && origin !== STAGING_ORIGIN) {
+  if (origin && origin !== approvedOrigin) return new Response(null, { status: 403 });
+  if (request.method === "POST" && origin !== approvedOrigin) {
     return new Response(null, { status: 403 });
   }
 
   const headers = new Headers();
   headers.set("Accept", "application/json");
-  headers.set("Origin", STAGING_ORIGIN);
-  headers.set("Referer", STAGING_ORIGIN + "/login");
+  headers.set("Origin", approvedOrigin);
+  headers.set("Referer", approvedOrigin + "/login");
   const incomingCookie = request.headers.get("cookie");
   if (incomingCookie) headers.set("Cookie", incomingCookie);
   const userAgent = request.headers.get("user-agent");
@@ -72,7 +83,7 @@ async function proxy(request: NextRequest, context: RouteContext): Promise<Respo
   }
 
   try {
-    const upstream = await fetch(NEON_AUTH + "/" + action, {
+    const upstream = await fetch(upstreamAuth + "/" + action, {
       method: request.method,
       headers,
       body,
