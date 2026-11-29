@@ -43,7 +43,7 @@ dbDescribe("exam variant management (#1371 Phase 2B)", () => {
         const course = await tx.course.create({ data: { programmeId: "dse", code: "EX-SVC-" + suffix, title: "Synthetic service exam" } });
         const spec = await tx.courseSpec.create({ data: { courseId: course.id, reviewStatus: "Approved", approvedAt: new Date(),
           clos: { create: [{ order: 0, description: "Synthetic analysis" }, { order: 1, description: "Synthetic practice" }] },
-          assessmentItems: { create: ["exam","race-grade-first","race-variant-first","race-serializable","legacy"].map((id,order) => ({ id, order, name: "Synthetic "+id, type: "Exam", mode: "Individual" as const, status: "Active" as const, weight: 20, cloCodes: ["CLO1", "CLO2"] })) } } });
+          assessmentItems: { create: ["exam","race-grade-first","race-variant-first","race-serializable","legacy","pilot-midterm","pilot-final"].map((id,order) => ({ id, order, name: "Synthetic "+id, type: "Exam", mode: "Individual" as const, status: "Active" as const, weight: id === "pilot-final" ? 15 : 20, cloCodes: ["CLO1", "CLO2"] })) } } });
         const offering = await tx.offering.create({ data: { courseId: course.id, courseSpecId: spec.id, term: suffix, sectionCode: "M1", lecturerId: teacher.id, status: "Active" } });
         const other = await tx.offering.create({ data: { courseId: course.id, courseSpecId: spec.id, term: suffix, sectionCode: "M2", lecturerId: otherTeacher.id, status: "Active" } });
         const student = await tx.student.create({ data: { name: "Synthetic student", studentId: "EX-SVC-" + suffix } });
@@ -324,6 +324,63 @@ dbDescribe("exam variant management (#1371 Phase 2B)", () => {
       try { await configure(db,"race-serializable"); } finally { resume(); }
       expect((await staleResult)[0]?.status).toBe("rejected");
       expect(await db.assessmentResult.count({where:{courseSpecId:f.spec.id,assessmentItemId:"race-serializable"}})).toBe(0);
+      // Prospective section-specific pilot: share the exact A/B versions across
+      // offerings, permit C only in M2, and keep midterm/final independent.
+      // All instruments, students, actors and marks here are synthetic CI data.
+      const pilotHashes: string[] = [];
+      const pilotAssignments: string[] = [];
+      for (const assessmentItemId of ["pilot-midterm", "pilot-final"]) {
+        const m1 = { offeringId: f.offering.id, assessmentItemId };
+        const m2 = { offeringId: f.other.id, assessmentItemId };
+        const versions = [];
+        for (const variantId of ["A", "B", "C"]) {
+          const owner = variantId === "C" ? f.otherTeacher : f.teacher;
+          const author = variantId === "C" ? otherTeacher : teacher;
+          const target = variantId === "C" ? m2 : m1;
+          const scheme = await db.rubric.create({ data: {
+            name: "Synthetic pilot " + assessmentItemId + " " + variantId,
+            type: "assessment", instrumentKind: "marking_scheme", status: "Draft", ownerId: owner.id,
+            criterionRows: { create: [
+              { id: "Q1", name: "Q1", order: 0, maxPoints: 70 },
+              { id: "Q2", name: "Q2", order: 1, maxPoints: 30 },
+            ] },
+          } });
+          await db.rubric.update({ where: { id: scheme.id }, data: { status: "Active" } });
+          const candidate = await service.prepare(author, { ...target, variantId, revision: 1,
+            instrumentId: scheme.id, examMaximum: 100, mappings });
+          const snapshot = await service.approve(reviewer, { token: candidate.token,
+            expectedHash: candidate.snapshot.variantHash, moderationRef: "synthetic-pilot-" + assessmentItemId + "-" + variantId });
+          const version = { variantId, variantHash: snapshot.variantHash };
+          expect(snapshot.instrumentId).toBe(scheme.id);
+          expect(snapshot.examMaximum).toBe(100);
+          if (variantId !== "C") await service.permitOffering(reviewer, { ...m2, ...version });
+          pilotHashes.push(snapshot.variantHash);
+          versions.push(version);
+        }
+        const permitted = async (actor: AuthUser, target: typeof m1) =>
+          (await service.workspace(actor, target)).papers.filter(p => p.permitted).map(p => p.variantId).sort();
+        expect(await permitted(teacher, m1)).toEqual(["A", "B"]);
+        expect(await permitted(otherTeacher, m2)).toEqual(["A", "B", "C"]);
+        const shared = versions[0]!;
+        const onlyM2 = versions[2]!;
+        const assignmentInput = { expectedRevision: 0, reason: "Synthetic confirmed paper", evidenceRef: "synthetic-pilot-script" };
+        await expect(service.assign(teacher, { ...m1, enrollmentId: f.enrolled.id, ...onlyM2, ...assignmentInput })).rejects.toBeInstanceOf(ExamVariantAccessError);
+        expect((await service.workspace(teacher, m1)).roster.find(r => r.enrollmentId === f.enrolled.id)?.assignment).toBeNull();
+        const assignedM1 = await service.assign(teacher, { ...m1, enrollmentId: f.enrolled.id, ...shared, ...assignmentInput });
+        const assignedM2 = await service.assign(otherTeacher, { ...m2, enrollmentId: f.foreign.id, ...onlyM2, ...assignmentInput });
+        pilotAssignments.push(assignedM1.id, assignedM2.id);
+        expect((await service.resolve(teacher, { ...m1, enrollmentId: f.enrolled.id })).snapshot.variantHash).toBe(shared.variantHash);
+        expect((await service.resolve(otherTeacher, { ...m2, enrollmentId: f.foreign.id })).snapshot.variantHash).toBe(onlyM2.variantHash);
+        if (assessmentItemId === "pilot-final") {
+          await expect(service.permitOffering(reviewer, { ...m2, variantId: "A", variantHash: pilotHashes[0]! })).rejects.toBeInstanceOf(ExamVariantConflictError);
+        }
+      }
+      expect(new Set(pilotHashes).size).toBe(6);
+      expect(new Set(pilotAssignments).size).toBe(4);
+      const pilotItems = await db.courseSpecAssessmentItem.findMany({ where: { courseSpecId: f.spec.id,
+        id: { in: ["pilot-midterm", "pilot-final"] } }, select: { id: true, weight: true }, orderBy: { id: "asc" } });
+      expect(pilotItems).toEqual([{ id: "pilot-final", weight: 15 }, { id: "pilot-midterm", weight: 20 }]);
+      expect(await db.assessmentResult.count({ where: { courseSpecId: f.spec.id, assessmentItemId: { in: ["pilot-midterm", "pilot-final"] } } })).toBe(0);
       await db.rubric.update({ where: { id: f.instrument.id }, data: { status: "Archived" } });
       expect((await service.resolve(teacher, resolve)).snapshot).toEqual(b.snapshot);
       await db.userRoleAssignment.delete({ where: { userId_roleId: { userId: f.reviewer.id, roleId: f.coordinatorRole.id } } });
