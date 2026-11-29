@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { buildCourseDocument } from "./course-document-model";
+import { emptyWeek } from "./weekly-plan-model";
+import type { CourseInfoForm } from "./course-info-section";
 
 const specClientPath = new URL("./spec-client.tsx", import.meta.url);
 const cachedEditorPath = new URL("./course-spec-cached-editor.tsx", import.meta.url);
@@ -10,7 +13,6 @@ const teachingLearningWorkspacePath = new URL(
   "./teaching-learning/teaching-learning-workspace.tsx",
   import.meta.url,
 );
-const courseDocumentPath = new URL("./course-document-model.ts", import.meta.url);
 const courseSpecApiPath = new URL("../../../../../lib/course-spec.ts", import.meta.url);
 const teachingLearningApiPath = new URL(
   "../../../../../lib/teaching-learning.ts",
@@ -93,16 +95,44 @@ describe("Course Specification tab data reuse", () => {
     expect(source).not.toContain("useEffect(");
   });
 
-  test("numbers official instructional weeks from their visible order", async () => {
-    const source = await Bun.file(courseDocumentPath).text();
+  test("preserves historical visible-order numbering and actual review session identities", () => {
+    const first = {
+      ...emptyWeek([]), id: "session-1", week: "1",
+      topic: "Topic 1: Foundations", lectureHours: "2",
+    };
+    const exam = {
+      ...emptyWeek([]), id: "session-8", week: "8",
+      topic: "Midterm written examination", sessionType: "assessment" as const,
+      otherHours: "1", assessment: "Written task",
+    };
+    const later = {
+      ...emptyWeek([]), id: "session-9", week: "9",
+      topic: "Topic 9: Forecasting", lectureHours: "2",
+    };
+    const weeklyPlan = [first, exam, later];
+    const original = JSON.stringify(weeklyPlan);
+    const courseInfo: CourseInfoForm = {
+      programmeTitle: "Synthetic programme", courseTitle: "Synthetic course",
+      courseCode: "SYNTHETIC", credits: "3", prerequisites: "",
+      courseType: "Core", description: "Synthetic only", totalSltHours: 5,
+      instructorName: "", instructorTitle: "", qualification: "", email: "",
+      telephone: "", otherLecturers: "", semester: "First", programmeYear: "3",
+    };
+    const input = {
+      courseId: "synthetic", courseInfo, weeklyPlan, clos: [],
+      assessments: [], mapping: [], courseTotalSlt: 5,
+    };
+    const historical = buildCourseDocument({ ...input, sltPresentation: "historical" });
+    expect(historical.weeklyPlan.map(w => w.week)).toEqual(["1", "2"]);
+    expect(historical.weeklyPlan.map(w => w.id)).toEqual(["session-1", "session-9"]);
+    expect(historical.weeklyPlan[1]?.topic).toContain("Forecasting");
+    expect(historical.sltReview).toBeUndefined();
 
-    expect(source).toContain(
-      "instructionalWeeklyPlan(weeklyPlan).map((week, index) =>",
-    );
-    expect(source).toContain("const displayWeek = String(index + 1)");
-    expect(source).toContain("week: displayWeek");
-    expect(source).toContain(
-      "topic: normalizeCourseDocumentTopic(displayWeek, week.topic)",
-    );
+    const review = buildCourseDocument({ ...input, sltPresentation: "review" });
+    expect(review.weeklyPlan.map(w => w.week)).toEqual(["1", "8", "9"]);
+    expect(review.weeklyPlan.map(w => w.id)).toEqual(["session-1", "session-8", "session-9"]);
+    expect(review.weeklyPlan[1]?.topic).toContain("Assessment-only session");
+    expect(review.sltReview?.assessmentOnlyTotal).toBe(1);
+    expect(JSON.stringify(weeklyPlan)).toBe(original);
   });
 });
