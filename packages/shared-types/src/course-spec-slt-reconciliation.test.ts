@@ -112,7 +112,7 @@ describe("TSA-R4 candidate inclusive subledger (synthetic identities)", () => {
     [13,"A3.3",0,2], [13,"A4.1",0,2], [14,"A3.3",1,1], [14,"A4.1",0,2.5],
     [14,"A4.2",0,1.5], [15,"A4.1",2,.5], [15,"A4.2",2,.5], [15,"A5",0,1], [16,"A5",1,3],
   ] as const;
-  const rows = allocations.map(([w,assessmentId,supervisedHours,independentHours]) =>
+  const rows: {weekId:string;assessmentId:string;supervisedHours:number;independentHours:number}[] = allocations.map(([w,assessmentId,supervisedHours,independentHours]) =>
     ({weekId:"week-"+w,assessmentId,supervisedHours,independentHours}));
   const run = (inclusiveAllocations = rows) => reconcileCourseSpecSlt(weeks,clos,assessments,{
     declaredHours:120,accountingMode:"inclusive",requireCloAllocation:true,requireAssessmentAllocation:true,inclusiveAllocations,
