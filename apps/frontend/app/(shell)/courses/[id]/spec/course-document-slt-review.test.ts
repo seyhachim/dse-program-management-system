@@ -95,6 +95,61 @@ describe("Phase 3A.1B — synthetic export projections", () => {
     expect(doc.sltReview?.blocking).toContain("clo-total-mismatch");
     expect(doc.totals.grandSlt).toBeNull();
   });
+
+  test("TSA301 prospective 16-session ledger and 11 assessments reconcile once without approving policy", () => {
+    // Synthetic identities; no live records or confidential instruments.
+    const ledger = [
+      [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3], [2,1,1,0,3],
+      [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [1,0,0,1,3],
+      [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4], [2,1,1,0,4],
+      [4,1,1,0,4], [2,1,1,0,5], [0,2,2,0,3], [1,0,0,1,3],
+    ];
+    const items = [
+      ["A1.1",2,5,1,3], ["A1.2",4,5,1,3], ["A1.3",5,5,1,4],
+      ["A1.4",6,5,1,4], ["A2",8,20,1,4], ["A3.1",10,5,1,3],
+      ["A3.2",12,5,1,3], ["A3.3",14,5,1,3], ["A4.1",15,20,2,12],
+      ["A4.2",15,10,2,2], ["A5",16,15,1,4],
+    ] as const;
+    const weeks: WeekForm[] = ledger.map((hours, i) => {
+      const week = i + 1;
+      const due = items.filter(item => item[1] === week);
+      return {
+        ...teaching(week), lectureHours: String(hours[0]), tutorialHours: String(hours[1]),
+        practiceHours: String(hours[2]), otherHours: String(hours[3]), selfStudyHours: String(hours[4]),
+        sessionType: due.length ? "teaching_and_assessment" : "teaching",
+        assessment: due.map(item => item[0]).join(", "),
+      };
+    });
+    const clos = [34,40,32,14].map((hours, i) => ({
+      ...clo(String(hours)), code: "CLO" + (i + 1), id: "clo-" + (i + 1),
+      mappedPlos: ["PLO" + [10,3,2,5][i]],
+    }));
+    const assessments: AssessmentForm[] = items.map(([code, week, weight, supervised, independent]) => ({
+      ...assessment(String(supervised), String(independent)),
+      id: code, name: code, dueWeek: String(week), weight: String(weight),
+      assessmentCategory: code === "A5" ? "final" : "continuous",
+    }));
+    const before = JSON.stringify({ weeks, clos, assessments });
+    const doc = document("TSA301", weeks, clos, assessments);
+    expect(doc.weeklyPlan).toHaveLength(16);
+    expect(doc.weeklyPlan.map(w => w.id)).toEqual(weeks.map(w => w.id));
+    expect(doc.assessments).toHaveLength(11);
+    expect(doc.totals.assessmentWeight).toBe(100);
+    expect(doc.totals.courseContentSlt).toBe(120);
+    expect(doc.totals.grandSlt).toBe(120);
+    expect(doc.sltReview?.assessmentTotal).toBe(58);
+    expect(doc.sltReview?.cloTotal).toBe(120);
+    expect(doc.sltReview?.inclusiveMatches).toBe(true);
+    expect(doc.sltReview?.separateMatches).toBe(false);
+    expect(doc.sltReview?.separateTotal).toBe(178);
+    expect(doc.sltReview?.blocking).toEqual([]);
+    expect(doc.sltReview?.warnings).toContain("accounting-policy-unconfirmed");
+    expect(doc.sltReview?.warnings).toContain("verify-assessment-overlap");
+    expect(doc.mapping.map(m => m.sltHours)).toEqual(["34","40","32","14"]);
+    expect(documentSltReviewLines(doc).join(" ")).toContain("not an approved total");
+    expect(JSON.stringify({ weeks, clos, assessments })).toBe(before);
+  });
+
   test("preview/PDF and Word consume the same review lines and legacy path stays explicit", async () => {
     const [preview, word, pdf, controls, historical, editor, readOnly] = await Promise.all(
       ["document-preview-pages.tsx", "document-word-renderer.ts", "document-pdf-export.ts", "document-preview-impl.tsx", "versions/[versionId]/historical-version-client.tsx", "spec-client.tsx", "read-only-spec-client.tsx"]
