@@ -454,6 +454,17 @@ jobs:
       - name: Run authenticated Chromium smoke
         run: bun run --cwd tests/browser test
 
+      - name: Upload synthetic CourseSpec review documents
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsa301-synthetic-review-${{ github.run_id }}
+          path: |
+            tests/browser/test-results/**/tsa301-review.pdf
+            tests/browser/test-results/**/tsa301-review.docx
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
