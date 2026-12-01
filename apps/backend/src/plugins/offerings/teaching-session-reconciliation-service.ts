@@ -82,8 +82,10 @@ async function access(tx: Tx, user: AuthUser, key: ReconciliationSessionKey, wri
       AND r.slug IN ('admin','program_coordinator','lecturer')
     ${write ? Prisma.sql`FOR SHARE OF a,r` : Prisma.empty}
   `;
-  const manager = hasAnyRoleInProgramme(user, MANAGERS, offering.programmeId)
-    && grants.some((g) => MANAGERS.some((role) => role === g.slug));
+  const manager = MANAGERS.some((role) =>
+    hasAnyRoleInProgramme(user, [role], offering.programmeId)
+    && grants.some((g) => g.slug === role),
+  );
   const lecturer = hasAnyRoleInProgramme(user, ["lecturer"], offering.programmeId)
     && grants.some((g) => g.slug === "lecturer");
   if (!manager && !lecturer) throw new ReconciliationAuthorizationError("Staff session access required");
@@ -259,8 +261,7 @@ export const teachingSessionReconciliationService = {
       // modifying legacy evidence as a side effect of a retrospective claim.
       const occurrence = a.existing ? occurrenceView(a.existing)
         : await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date,tx,false);
-      // The resolver's concurrent insert fallback may return a row without
-      // locking it; acquire the occurrence lock before reading its revision.
+      // Serialize reconciliation revisions on the exact canonical occurrence.
       await tx.$queryRaw`
         SELECT id FROM "pms_attendance"."TeachingSessionOccurrence"
         WHERE id=${occurrence.id} FOR UPDATE

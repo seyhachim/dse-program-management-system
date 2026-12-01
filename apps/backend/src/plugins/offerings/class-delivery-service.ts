@@ -273,6 +273,40 @@ async function readSessionForOccurrence(occurrenceId: string): Promise<SessionRo
   return rows[0] ?? null;
 }
 
+
+async function linkLegacyEvidenceIfUnambiguous(tx: Prisma.TransactionClient, row: OccurrenceRow): Promise<void> {
+  // A reconciliation may have materialized the occurrence without changing
+  // historical evidence. Ordinary class delivery can still attach legacy rows,
+  // but only when both the current and historical schedule identify one meeting.
+  const counts = await tx.$queryRaw<Array<{ count: bigint; currentMatches: boolean }>>`
+    SELECT
+      (SELECT count(*) FROM (
+        SELECT id FROM "OfferingMeeting" WHERE "offeringId"=${row.offeringId}
+          AND "dayOfWeek"=${row.scheduledDayOfWeek}
+        UNION SELECT "offeringMeetingId" FROM "pms_attendance"."TeachingSessionOccurrence"
+          WHERE "offeringId"=${row.offeringId} AND "sessionDate"=${dateOnly(row.sessionDate)}::date
+      ) candidates) AS count,
+      EXISTS(SELECT 1 FROM "OfferingMeeting" WHERE id=${row.offeringMeetingId}
+        AND "offeringId"=${row.offeringId} AND "dayOfWeek"=${row.scheduledDayOfWeek}
+        AND "startTime"=${row.scheduledStartTime} AND "endTime"=${row.scheduledEndTime}) AS "currentMatches"
+  `;
+  if (Number(counts[0]?.count ?? 0n) !== 1 || !counts[0]?.currentMatches) return;
+  await tx.$executeRaw`
+    UPDATE "pms_attendance"."LecturerArrivalConfirmation" legacy
+    SET "occurrenceId"=${row.id}
+    WHERE legacy."offeringId"=${row.offeringId} AND legacy."date"=${dateOnly(row.sessionDate)}::date
+      AND legacy."occurrenceId" IS NULL
+      AND NOT EXISTS(SELECT 1 FROM "pms_attendance"."LecturerArrivalConfirmation" exact WHERE exact."occurrenceId"=${row.id})
+  `;
+  await tx.$executeRaw`
+    UPDATE "pms_attendance"."ClassSessionStatus" legacy
+    SET "occurrenceId"=${row.id}
+    WHERE legacy."offeringId"=${row.offeringId} AND legacy."date"=${dateOnly(row.sessionDate)}::date
+      AND legacy."occurrenceId" IS NULL
+      AND NOT EXISTS(SELECT 1 FROM "pms_attendance"."ClassSessionStatus" exact WHERE exact."occurrenceId"=${row.id})
+  `;
+}
+
 export const classDeliveryService = {
   async getTeachingSessionOccurrence(
     offeringId: string,
@@ -306,7 +340,10 @@ export const classDeliveryService = {
           AND "sessionDate" = ${date}::date
         FOR UPDATE
       `;
-      if (existing[0]) return occurrenceView(existing[0]);
+      if (existing[0]) {
+        if (linkLegacyEvidence) await linkLegacyEvidenceIfUnambiguous(tx, existing[0]);
+        return occurrenceView(existing[0]);
+      }
 
       const meetings = await tx.$queryRaw<OfferingMeetingRow[]>`
         SELECT
@@ -354,35 +391,13 @@ export const classDeliveryService = {
           WHERE "offeringId" = ${offeringId}
             AND "offeringMeetingId" = ${offeringMeetingId}
             AND "sessionDate" = ${date}::date
+          FOR UPDATE
         `;
         row = concurrent[0];
       }
       if (!row) throw new Error("Teaching session occurrence was not persisted");
 
-      // Link legacy Offering+date evidence only when exactly one recurring meeting
-      // exists on this weekday. Multiple same-day meetings stay unresolved.
-      const matchingMeetings = await tx.$queryRaw<Array<{ count: bigint }>>`
-        SELECT COUNT(*)::bigint AS count
-        FROM "OfferingMeeting"
-        WHERE "offeringId" = ${offeringId}
-          AND "dayOfWeek" = ${meeting.dayOfWeek}
-      `;
-      if (linkLegacyEvidence && Number(matchingMeetings[0]?.count ?? 0n) === 1) {
-        await tx.$executeRaw`
-          UPDATE "pms_attendance"."LecturerArrivalConfirmation"
-          SET "occurrenceId" = ${row.id}
-          WHERE "offeringId" = ${offeringId}
-            AND "date" = ${date}::date
-            AND "occurrenceId" IS NULL
-        `;
-        await tx.$executeRaw`
-          UPDATE "pms_attendance"."ClassSessionStatus"
-          SET "occurrenceId" = ${row.id}
-          WHERE "offeringId" = ${offeringId}
-            AND "date" = ${date}::date
-            AND "occurrenceId" IS NULL
-        `;
-      }
+      if (linkLegacyEvidence) await linkLegacyEvidenceIfUnambiguous(tx, row);
 
       return occurrenceView(row);
     };

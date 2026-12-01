@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { PrismaClient } from "@prisma/client";
-import type { AuthUser, Role } from "../../core/auth/token.ts";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { signToken, type AuthUser, type Role } from "../../core/auth/token.ts";
 import {
   ReconciliationAuthorizationError, ReconciliationConflictError, ReconciliationValidationError,
   initialReconciliationState, teachingSessionReconciliationService as service,
@@ -133,8 +135,9 @@ describeDb("lecturer session reconciliation (isolated PostgreSQL)", () => {
     expect((await service.history(lecturer,key)).map((e)=>e.revision)).toEqual([2,1]);
     expect((await service.history(lecturer,key,2)).map((e)=>e.revision)).toEqual([1]);
     await expect(service.submit(lecturer,key,report)).rejects.toBeInstanceOf(ReconciliationConflictError);
-    await expect(prisma.$executeRaw`UPDATE "pms_attendance"."TeachingSessionReconciliationEvent" SET reason='altered' WHERE id=${prior.id}`).rejects.toThrow();
-    await expect(prisma.$executeRaw`DELETE FROM "pms_attendance"."TeachingSessionReconciliationEvent" WHERE id=${prior.id}`).rejects.toThrow();
+    await expect(Promise.resolve(prisma.$executeRaw`UPDATE "pms_attendance"."TeachingSessionReconciliationEvent" SET reason='altered' WHERE id=${prior.id}`)).rejects.toThrow("append-only");
+    await expect(Promise.resolve(prisma.$executeRaw`DELETE FROM "pms_attendance"."TeachingSessionReconciliationEvent" WHERE id=${prior.id}`)).rejects.toThrow("append-only");
+    expect((await service.history(lecturer,key)).map((e)=>e.revision)).toEqual([2,1]);
   });
 
   test("review is independent, preserves the original explanation and is not cancellation approval", async () => {
@@ -183,4 +186,71 @@ describeDb("lecturer session reconciliation (isolated PostgreSQL)", () => {
     const rows=await prisma.$queryRaw<Array<{id:string}>>`SELECT id FROM "pms_attendance"."AttendanceSession" WHERE "offeringId"=${key.offeringId}`;
     expect(rows).toEqual([{id:sessionId}]);
   });
+
+  test("reconciliation preserves legacy evidence; normal canonical resolution can still link it safely", async () => {
+    const { lecturer,key,manager } = await fixture();
+    await classDeliveryService.saveClassSessionStatus(key.offeringId,key.date,"Cancelled","Legacy official evidence",manager.id);
+    const before = await classDeliveryService.getClassSessionStatus(key.offeringId,key.date);
+    const reported = await service.submit(lecturer,key,report);
+    expect(reported.event.newSnapshot.state).toBe("REVIEW_REQUIRED");
+    expect(reported.event.newSnapshot.evidence.legacyStatusPresent).toBe(true);
+    const occurrenceId = reported.event.occurrenceId;
+    expect(await classDeliveryService.getClassSessionStatusForOccurrence(occurrenceId)).toBeNull();
+    expect(await classDeliveryService.getClassSessionStatus(key.offeringId,key.date)).toEqual(before);
+    // This ordinary canonical workflow, not reconciliation, owns safe linkage.
+    await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date);
+    expect(await classDeliveryService.getClassSessionStatusForOccurrence(occurrenceId)).toEqual(before);
+    expect((await service.get(lecturer,key)).evidenceChanged).toBe(true);
+  });
+
+  test("authenticated HTTP routes enforce scope, validation, revisions and privacy", async () => {
+    const { lecturer, manager, other, key } = await fixture();
+    const student = await actor("student");
+    const otherFixture = await fixture();
+    const originalMode = process.env.AUTH_MODE;
+    const originalSecret = process.env.JWT_SECRET;
+    process.env.AUTH_MODE = "dev";
+    process.env.JWT_SECRET = "isolated-session-reconciliation-http-test-secret";
+    const { createApp } = await import("../../core/app.ts");
+    const server = createApp().listen(0,"127.0.0.1");
+    try {
+      await once(server,"listening");
+      const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+      const path = "/api/offerings/" + key.offeringId + "/meetings/" + key.meetingId + "/occurrences/" + key.date + "/reconciliation";
+      const review = { action:"ACKNOWLEDGE", reason:"Reviewed explanation only", expectedRevision:1 };
+      async function request(suffix = "", user?: AuthUser, method = "GET", body?: unknown) {
+        const headers = new Headers();
+        if (user) headers.set("authorization","Bearer " + signToken(user));
+        if (body !== undefined) headers.set("content-type","application/json");
+        const response = await fetch(origin+path+suffix,{ method,headers,body:body===undefined?undefined:JSON.stringify(body) });
+        return { status:response.status, body:await response.json() };
+      }
+      expect((await request()).status).toBe(401);
+      expect((await request("",student)).status).toBe(403);
+      expect((await request("",other)).status).toBe(403);
+      expect((await request("",otherFixture.lecturer,"PUT",report)).status).toBe(403);
+      expect((await request("",lecturer)).status).toBe(200);
+      expect(await classDeliveryService.getTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date)).toBeNull();
+      expect((await request("",lecturer,"PUT",{category:report.category,reason:report.reason})).status).toBe(428);
+      expect((await request("",lecturer,"PUT",{...report,actorId:manager.id})).status).toBe(400);
+      expect((await request("",lecturer,"PUT",{...report,category:"CANCELLED_REPORTED"})).status).toBe(200);
+      expect((await request("",lecturer,"PUT",{...report,reason:"Stale alternative"})).status).toBe(409);
+      expect((await request("/review",lecturer,"POST",review)).status).toBe(403);
+      expect((await request("/review",manager,"POST",review)).status).toBe(200);
+      expect((await request("/history",student)).status).toBe(403);
+      expect((await request("/history",other)).status).toBe(403);
+      const history = await request("/history",lecturer);
+      expect(history.status).toBe(200);
+      expect((history.body as Array<{revision:number}>).map((event)=>event.revision)).toEqual([2,1]);
+      expect((await request("/history?beforeRevision=2",manager)).status).toBe(200);
+      await prisma.userRoleAssignment.deleteMany({ where:{userId:manager.id} });
+      expect((await request("/history",manager)).status).toBe(403);
+      expect((await service.get(lecturer,key)).evidence.officialStatus).toBeNull();
+    } finally {
+      await new Promise<void>((resolve,reject)=>server.close((error)=>error?reject(error):resolve()));
+      if (originalMode === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE=originalMode;
+      if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET=originalSecret;
+    }
+  });
+
 });
