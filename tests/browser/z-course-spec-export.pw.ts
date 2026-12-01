@@ -178,6 +178,31 @@ test("#1280 TSA301-shaped synthetic review PDF and Word downloads", async ({ bro
     const wordText = xml.replace(/<[^>]*>/g, "");
     for (const marker of [...expectedMarkers, ...reviewLines]) expect(wordText).toContain(marker);
 
+    // #1392: reuse the disposable fixture to exercise rendered Review & Submit
+    // colors in both themes. Capture evidence without submitting or editing it.
+    await page.goto(`/courses/${course.id}/spec?tab=reviewSubmit`);
+    await expect(page.getByText("Course Specification Readiness", { exact: true })).toBeVisible();
+    const validation = page.getByText("Validation check", { exact: true }).locator("..").getByRole("button");
+    await expect(validation).toBeVisible();
+    await expect(validation).not.toContainText("Checking…");
+    const backgrounds: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      const colors = await validation.evaluate((element) => {
+        const color = getComputedStyle(element).backgroundColor;
+        const label = element.querySelector("span.text-foreground");
+        return { color, foreground: label ? getComputedStyle(label).color : null };
+      });
+      expect(colors.foreground).not.toBeNull();
+      backgrounds.push(colors.color);
+      await page.screenshot({ path: testInfo.outputPath(`review-submit-${theme}-desktop.png`), fullPage: true, animations: "disabled" });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(validation).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`review-submit-${theme}-mobile.png`), fullPage: true, animations: "disabled" });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+    expect(backgrounds[0]).not.toBe(backgrounds[1]);
+
     const after = await (await checked(await api.get(root))).json() as { review: { status: string; submissionVersion: number } };
     expect(after.review.status).toBe("draft");
     expect(after.review.submissionVersion).toBe(0);
