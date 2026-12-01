@@ -671,6 +671,14 @@ export const offeringService = {
     }
 
     const offering = await prisma.$transaction(async (tx) => {
+      // Never let the legacy edit path overwrite a pinned academic context.
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM public."Offering" WHERE id = ${id} FOR UPDATE`);
+      const pins = await tx.$queryRaw<{ offeringId: string }[]>(Prisma.sql`
+        SELECT "offeringId" FROM offering_governance."OfferingCurriculumBinding" WHERE "offeringId" = ${id}
+      `);
+      if (pins.length) {
+        throw new ReferenceError("This Offering has a pinned curriculum placement; use the curriculum-bound edit flow");
+      }
       if (coLecturerIds !== undefined) {
         await tx.offeringCoLecturer.deleteMany({ where: { offeringId: id } });
         if (coLecturerIds.length) await tx.offeringCoLecturer.createMany({ data: coLecturerIds.map((lecturerId) => ({ offeringId: id, lecturerId })) });
