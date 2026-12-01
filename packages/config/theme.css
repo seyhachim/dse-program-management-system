@@ -58,12 +58,15 @@
 
   --color-success: var(--success);
   --color-success-bg: var(--success-bg);
+  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
+  --color-warning-foreground: var(--warning-foreground);
   --color-error: var(--error);
   --color-error-bg: var(--error-bg);
   --color-info: var(--info);
   --color-info-bg: var(--info-bg);
+  --color-info-foreground: var(--info-foreground);
   --color-inactive: var(--inactive);
   --color-inactive-bg: var(--inactive-bg);
 
