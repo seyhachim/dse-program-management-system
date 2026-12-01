@@ -234,6 +234,7 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
   const [capacity, setCapacity] = useState(30);
   const [status, setStatus] = useState<OfferingStatus>("Planned");
   const [meetings, setMeetings] = useState<OfferingMeetingInput[]>([]);
+  const [initialDelivery, setInitialDelivery] = useState<{ meetings: OfferingMeetingInput[]; coLecturerIds: string[] } | null>(null);
 
   const selectedPlacement = useMemo(
     () => placements.find((item) => item.id === selectedPlacementId) ?? binding?.placement ?? null,
@@ -298,13 +299,13 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
         setSectionCode(offering.sectionCode);
         setCapacity(offering.capacity);
         setStatus(offering.status);
-        setMeetings(
-          offering.meetings.map(({ id: _id, durationHours: _duration, building, room, ...meeting }) => ({
-            ...meeting,
-            building: building ?? "",
-            room: room ?? "",
-          })),
-        );
+        const loadedMeetings = offering.meetings.map(({ id: _id, durationHours: _duration, lecturers: _lecturers, building, room, ...meeting }) => ({
+          ...meeting,
+          building: building ?? "",
+          room: room ?? "",
+        }));
+        setMeetings(loadedMeetings);
+        setInitialDelivery({ meetings: loadedMeetings, coLecturerIds: offering.coLecturers.map((item) => item.id) });
       } catch (loadError) {
         if (!cancelled) setError(message(loadError, "Failed to load Offering setup"));
       } finally {
@@ -455,7 +456,13 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
         await curriculumBoundOfferingsApi.create(parsed.data);
       } else {
         const { courseId: _courseId, term: _term, ...update } = offeringPayload;
-        const parsed = UpdateCurriculumBoundOfferingInputSchema.safeParse({ offering: update });
+        // A status/spec-only edit must not recreate unchanged teaching meetings.
+        // The backend's ordinary schedule-update flow is intentionally separate.
+        const parsed = UpdateCurriculumBoundOfferingInputSchema.safeParse({ offering: {
+          ...update,
+          meetings: initialDelivery && JSON.stringify(initialDelivery.meetings) === JSON.stringify(meetings) ? undefined : meetings,
+          coLecturerIds: initialDelivery && JSON.stringify([...initialDelivery.coLecturerIds].sort()) === JSON.stringify([...coLecturerIds].sort()) ? undefined : coLecturerIds,
+        } });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Check the Offering details");
           return;
