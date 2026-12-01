@@ -320,7 +320,7 @@ export function AssessmentSection({
           <ClipboardList className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Assessment Plan</h3>
           {isTsaPilot && inactive.length > 0 ? (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowInactive(!showInactive)} aria-expanded={showInactive} aria-label={`${showInactive ? "Hide" : "View"} inactive assessment records${showInactive ? " (view options)" : ""}`}>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowInactive(!showInactive)} aria-expanded={showInactive} aria-label={`View inactive assessment records (${showInactive ? "hide" : "show"})`}>
               {showInactive ? "Hide" : "Show"} inactive ({inactive.length})
             </Button>
           ) : null}
