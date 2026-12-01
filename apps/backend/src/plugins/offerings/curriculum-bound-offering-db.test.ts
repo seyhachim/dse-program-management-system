@@ -251,6 +251,13 @@ dbDescribe("curriculum-bound Offerings", () => {
     ]);
     expect(attempts.some((result) => result.status === "fulfilled")).toBe(true);
     await curriculumBoundOfferingService.adopt(target.id, request, actor.id);
+    const deadline = await prisma.offeringAssessmentDeadline.create({
+      data: { offeringId: legacyRows[1]!.id, courseSpecId: spec.id, assessmentItemId: "synthetic-legacy-evidence", dueAt: new Date("2026-10-01") },
+    });
+    await expectRejected(() => curriculumBoundOfferingService.adopt(legacyRows[1]!.id, request, actor.id));
+    expect(await curriculumBoundOfferingService.getBinding(legacyRows[1]!.id)).toBeNull();
+    expect(await prisma.offeringAssessmentDeadline.findUnique({ where: { id: deadline.id } })).not.toBeNull();
+    await prisma.offeringAssessmentDeadline.delete({ where: { id: deadline.id } });
     await curriculumBoundOfferingService.adopt(legacyRows[1]!.id, request, actor.id);
     await expectRejected(() => curriculumBoundOfferingService.adopt(target.id, { ...request, courseSpecId: draftSpec.id }, actor.id));
     await expectRejected(() => offeringService.update(target.id, { status: "Active" }));
