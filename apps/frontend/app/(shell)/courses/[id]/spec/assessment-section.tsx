@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   Check,
   ClipboardList,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Info,
   Pencil,
@@ -20,6 +22,12 @@ import {
   assessmentTypeChip,
   type AssessmentForm,
 } from "./assessment-model";
+import {
+  tsa301AssessmentGroups,
+  TSA301_PILOT_COURSE_ID,
+  type AssessmentDisplayGroup,
+  type IndexedAssessment,
+} from "./assessment-plan-presentation";
 import { type CloForm, withCodes } from "./clo-model";
 import { cloChip } from "./weekly-plan-model";
 import {
@@ -51,6 +59,40 @@ export function AssessmentSection({
 }) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const isTsaPilot = courseId === TSA301_PILOT_COURSE_ID;
+  const groups = useMemo(() => tsa301AssessmentGroups(courseId, value), [courseId, value]);
+  const indexed = value.map((assessment, index) => ({ assessment, index }));
+  const inactive = indexed.filter(({ assessment }) => assessment.status === "inactive");
+  type DisplayRow =
+    | { kind: "group"; group: AssessmentDisplayGroup; number: number }
+    | ({ kind: "item"; number: number | string } & IndexedAssessment);
+  const rows: DisplayRow[] = groups
+    ? [
+        ...groups.flatMap<DisplayRow>((group, i) =>
+          group.items.length === 1
+            ? [{ kind: "item", ...group.items[0]!, number: i + 1 }]
+            : [
+                { kind: "group", group, number: i + 1 },
+                ...(expanded.has(group.code)
+                  ? group.items.map((item): DisplayRow => ({ kind: "item", ...item, number: "↳" }))
+                  : []),
+              ],
+        ),
+        ...(showInactive
+          ? inactive.map((item): DisplayRow => ({ kind: "item", ...item, number: "—" }))
+          : []),
+      ]
+    : indexed
+        .filter(({ assessment }) => !isTsaPilot || showInactive || assessment.status !== "inactive")
+        .map((item, i): DisplayRow => ({ kind: "item", ...item, number: i + 1 }));
+  const toggleGroup = (code: string) => setExpanded((previous) => {
+    const next = new Set(previous);
+    if (next.has(code)) next.delete(code);
+    else next.add(code);
+    return next;
+  });
   const clos = useMemo(() => withCodes(cloValue), [cloValue]);
   const total = assessmentTotalWeight(value);
 
@@ -277,7 +319,17 @@ export function AssessmentSection({
         <div className="mb-4 flex items-center gap-2">
           <ClipboardList className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Assessment Plan</h3>
+          {isTsaPilot && inactive.length > 0 ? (
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowInactive(!showInactive)} aria-expanded={showInactive}>
+              {showInactive ? "Hide" : "Show"} inactive ({inactive.length})
+            </Button>
+          ) : null}
         </div>
+        {groups ? (
+          <p className="mb-3 text-xs text-muted-foreground">
+            Five main assessments, {activeAssessments.length} existing components. Expand a group to see its original records and actions. Group totals are summaries only, not additional grades or CLO evidence.
+          </p>
+        ) : null}
 
         {value.length === 0 ? (
           <CourseSpecEmptyState
@@ -310,7 +362,32 @@ export function AssessmentSection({
               </thead>
 
               <tbody>
-                {value.map((assessment, index) => {
+                {rows.map((row) => {
+                  if (row.kind === "group") {
+                    const { group, number } = row;
+                    const isExpanded = expanded.has(group.code);
+                    return (
+                      <tr key={`summary-${group.code}`} className="border-b border-border bg-muted/30 align-top">
+                        <td className="py-3 pr-2 text-muted-foreground">{number}</td>
+                        <td className="py-3 pr-3">
+                          <button type="button" aria-expanded={isExpanded} onClick={() => toggleGroup(group.code)} className="flex items-start gap-2 text-left font-medium text-foreground hover:underline">
+                            {isExpanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                            <span>{group.code} — {group.title}<span className="block text-xs font-normal text-muted-foreground">{group.items.length} components</span></span>
+                          </button>
+                        </td>
+                        <td colSpan={2} className="py-3 pr-3 text-xs text-muted-foreground">Component details</td>
+                        <td className="py-3 pr-3 text-xs text-muted-foreground">{group.cloCodes.join(", ") || "None"}</td>
+                        <td className="py-3 pr-3 text-xs text-muted-foreground">Summary only</td>
+                        <td className="py-3 pr-3 text-center font-medium tabular-nums">{Math.round(group.weight * 100) / 100}%</td>
+                        <td className="py-3 pr-3 text-center tabular-nums">{group.slt > 0 ? `${Math.round(group.slt * 100) / 100} h` : "Not set"}{group.incompleteSlt && group.slt > 0 ? " (partial)" : ""}</td>
+                        <td className="py-3 pr-3 text-xs">{group.weeks.length ? `Weeks ${group.weeks.join(", ")}` : "—"}{group.incompleteSchedule && group.weeks.length > 0 ? " (partial)" : ""}</td>
+                        <td className="py-3 pr-3 text-xs text-muted-foreground">Per component</td>
+                        <td className="py-3 pr-3 text-xs text-muted-foreground">Active</td>
+                        <td className="py-3 text-right text-xs text-muted-foreground">—</td>
+                      </tr>
+                    );
+                  }
+                  const { assessment, index } = row;
                   const totalSlt = assessmentSltHours(assessment);
                   const categoryLabel =
                     assessment.assessmentCategory === "final"
@@ -321,7 +398,7 @@ export function AssessmentSection({
                       key={assessment.id}
                       className="border-b border-border/70 align-top"
                     >
-                      <td className="py-3 pr-2 text-muted-foreground">{index + 1}</td>
+                      <td className="py-3 pr-2 text-muted-foreground">{row.number}</td>
                       <td className="py-3 pr-3">
                         <button
                           type="button"
@@ -470,8 +547,12 @@ export function AssessmentSection({
         {value.length > 0 ? (
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground">
-              Showing 1 to {value.length} of {value.length} assessment
-              {value.length === 1 ? "" : "s"}
+              {groups
+                ? `${groups.length} main assessments · ${activeAssessments.length} active components`
+                : `${rows.length} of ${value.length} assessment records shown`}
+              {isTsaPilot && inactive.length > 0
+                ? ` · ${inactive.length} inactive ${showInactive ? "shown" : "hidden"}`
+                : ""}
             </p>
             <div
               className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
