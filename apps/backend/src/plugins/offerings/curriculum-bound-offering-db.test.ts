@@ -8,6 +8,7 @@ import { lecturersPlugin } from "../lecturers/index.ts";
 import { programmePlugin } from "../programme/index.ts";
 import { academicCalendarService } from "../programme/academic-calendar-service.ts";
 import { curriculumWorkflowService } from "../programme/curriculum-workflow-service.ts";
+import { gradingScaleService } from "../programme/grading-scale-service.ts";
 import { studentsPlugin } from "../students/index.ts";
 import { curriculumBoundOfferingService } from "./curriculum-bound-service.ts";
 import { offeringService } from "./service.ts";
@@ -211,11 +212,22 @@ dbDescribe("curriculum-bound Offerings", () => {
 
     // #1396: adopt two existing unpinned Planned offerings without recreating them.
     // The calendar and exact selected curriculum deliberately have different years.
+    const gradingDraft = await gradingScaleService.create(actor.id, {
+      programmeId, code: "standard", name: "Synthetic grading scale",
+      description: "Adoption fixture only", effectiveFrom: "2020-01-01", changeSummary: "Synthetic test policy",
+      grades: [
+        { sortOrder: 1, letterGrade: "P", gradePoint: 1, minScore: 50, maxScore: 100, minInclusive: true, maxInclusive: true, explanation: "Pass", isPassing: true },
+        { sortOrder: 2, letterGrade: "F", gradePoint: 0, minScore: 0, maxScore: 50, minInclusive: true, maxInclusive: false, explanation: "Fail", isPassing: false },
+      ],
+    });
+    await gradingScaleService.approve(gradingDraft.id, actor.id, { note: "Approve synthetic adoption fixture policy" });
     const spec = await prisma.courseSpec.create({
-      data: { courseId: olderCourse.id, reviewStatus: "Approved", approvedAt: new Date() },
+      data: { courseId: olderCourse.id, reviewStatus: "Approved", approvedAt: new Date(),
+        assessmentItems: { create: { order: 0, name: "Synthetic assignment", type: "Assignment", status: "Active", weight: 100 } } },
+      include: { assessmentItems: true },
     });
     const draftSpec = await prisma.courseSpec.create({
-      data: { courseId: olderCourse.id, versionMajor: 2, reviewStatus: "Draft" },
+      data: { courseId: olderCourse.id, versionMajor: 1, versionMinor: 1, reviewStatus: "Draft" },
     });
     const newerPlacement = await prisma.programmeCurriculumCourse.findFirstOrThrow({
       where: { curriculumVersionId: newerVersion.id },
@@ -251,8 +263,11 @@ dbDescribe("curriculum-bound Offerings", () => {
     ]);
     expect(attempts.some((result) => result.status === "fulfilled")).toBe(true);
     await curriculumBoundOfferingService.adopt(target.id, request, actor.id);
+    // A legacy offering can already have the same approved spec without a pinned curriculum.
+    // The database forbids assessment evidence on completely unbound offerings.
+    await prisma.offering.update({ where: { id: legacyRows[1]!.id }, data: { courseSpecId: spec.id } });
     const deadline = await prisma.offeringAssessmentDeadline.create({
-      data: { offeringId: legacyRows[1]!.id, courseSpecId: spec.id, assessmentItemId: "synthetic-legacy-evidence", dueAt: new Date("2026-10-01") },
+      data: { offeringId: legacyRows[1]!.id, courseSpecId: spec.id, assessmentItemId: spec.assessmentItems[0]!.id, dueAt: new Date("2026-10-01") },
     });
     await expectRejected(() => curriculumBoundOfferingService.adopt(legacyRows[1]!.id, request, actor.id));
     expect(await curriculumBoundOfferingService.getBinding(legacyRows[1]!.id)).toBeNull();
