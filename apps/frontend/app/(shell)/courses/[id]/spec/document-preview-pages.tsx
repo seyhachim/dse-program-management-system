@@ -17,6 +17,7 @@ export const PAGE_WIDTH = COURSE_DOCUMENT_STYLE.page.preview.width;
 const PAGE_HEIGHT = COURSE_DOCUMENT_STYLE.page.preview.height;
 const PAGE_GAP = 40;
 const SECTION16_WEEK_ROWS_PER_PAGE = 6;
+const SECTION17_ASSESSMENT_ROWS_PER_PAGE = 5;
 const SECTION18_WEEK_ROWS_PER_PAGE = 7;
 
 export function displayDocumentValue(
@@ -395,7 +396,13 @@ export function DocumentPages({ document, zoom }: { document: CourseDocumentMode
     weeklyPages.push(document.weeklyPlan.slice(i, i + SECTION18_WEEK_ROWS_PER_PAGE));
   }
   if (!weeklyPages.length) weeklyPages.push([]);
-  const weeklyStartPage = assessmentPlanPage + 1;
+  // Keep assessment rows on continuation pages rather than clipping the fixed-height PDF page.
+  const assessmentPages: CourseDocumentModel["assessments"][] = [];
+  for (let i = 0; i < document.assessments.length; i += SECTION17_ASSESSMENT_ROWS_PER_PAGE) {
+    assessmentPages.push(document.assessments.slice(i, i + SECTION17_ASSESSMENT_ROWS_PER_PAGE));
+  }
+  if (!assessmentPages.length) assessmentPages.push([]);
+  const weeklyStartPage = assessmentPlanPage + assessmentPages.length;
   const resourcesPage = weeklyStartPage + weeklyPages.length * 2;
   const referencesPage = resourcesPage + 1;
   const responsibilityPage = referencesPage + 1;
@@ -537,7 +544,7 @@ export function DocumentPages({ document, zoom }: { document: CourseDocumentMode
         <div className="space-y-2 text-[10px] leading-relaxed">{documentSltReviewLines(document).map((line, index) => <p key={index}>{line}</p>)}</div>
       </PartTwoRow><PageFooter courseCode={info.courseCode} page={section16AssessmentPage + 1} /></div></Page> : null}
 
-      <Page zoom={zoom} pageNumber={assessmentPlanPage}><div id="assessment-plan" className="h-full px-[54px] py-[42px]"><PartTwoRow><SectionTitle number="17">Course Assessment Plan</SectionTitle><Table><colgroup><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[10%]" /><col className="w-[23%]" /><col className="w-[7%]" /><col className="w-[7%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[14%]" /></colgroup><thead><tr><TH>CLOs</TH><TH>PLO</TH><TH>C/A/P Level</TH><TH>Assessment &amp; Description</TH><TH>G/I</TH><TH>Weight (%)</TH><TH>SLT</TH><TH>Evaluation Definition</TH><TH>Rubric</TH></tr></thead><tbody>{document.assessments.map((assessment) => <tr key={assessment.id}><TD>{joinValues(assessment.cloCodes)}</TD><TD>{joinValues(assessment.mappedPlos)}</TD><TD>{joinValues(assessment.capLevels)}</TD><TD><p className="font-semibold">{displayDocumentValue(assessment.name)}</p>{assessment.description ? <p className="mt-1 text-[9px] text-slate-700">{assessment.description}</p> : null}</TD><TD className="text-center">{assessment.mode === "group" ? "G" : "I"}</TD><TD>{assessment.weight ? `${assessment.weight}%` : "—"}</TD><TD>{assessment.totalSltHours > 0 ? `${assessment.totalSltHours} h` : "—"}</TD><TD>{displayDocumentValue(assessment.evaluationDefinition)}</TD><TD>{assessment.rubricName && assessment.rubricUrl ? <Link href={assessment.rubricUrl} className="font-semibold text-blue-700 underline underline-offset-2">{assessment.rubricName} ↗</Link> : assessment.rubricName ? assessment.rubricName : "—"}</TD></tr>)}</tbody><tfoot><tr><TD colSpan={5} className="font-semibold">Total Weightage</TD><TD className="font-semibold">{document.totals.assessmentWeight}%</TD><TD className="font-semibold">{document.totals.assessmentSlt} h</TD><TD colSpan={2}></TD></tr></tfoot></Table></PartTwoRow><PageFooter courseCode={info.courseCode} page={assessmentPlanPage} /></div></Page>
+      {assessmentPages.map((assessments, index) => <Page key={index} zoom={zoom} pageNumber={assessmentPlanPage + index}><div data-assessment-plan-page id={index === 0 ? "assessment-plan" : undefined} className="h-full px-[54px] py-[42px]"><PartTwoRow><SectionTitle number="17">Course Assessment Plan{index > 0 ? " (continued)" : ""}</SectionTitle><Table className="section17-assessment-table"><colgroup><col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[10%]" /><col className="w-[23%]" /><col className="w-[7%]" /><col className="w-[7%]" /><col className="w-[10%]" /><col className="w-[14%]" /><col className="w-[14%]" /></colgroup><thead><tr><TH>CLOs</TH><TH>PLO</TH><TH>C/A/P Level</TH><TH>Assessment &amp; Description</TH><TH>G/I</TH><TH>Weight (%)</TH><TH>SLT</TH><TH>Evaluation Definition</TH><TH>Rubric</TH></tr></thead><tbody>{assessments.map((assessment) => <tr key={assessment.id}><TD>{joinValues(assessment.cloCodes)}</TD><TD>{joinValues(assessment.mappedPlos)}</TD><TD>{joinValues(assessment.capLevels)}</TD><TD><p className="font-semibold">{displayDocumentValue(assessment.name)}</p>{assessment.description ? <p className="mt-1 text-[9px] text-slate-700">{assessment.description}</p> : null}</TD><TD className="text-center">{assessment.mode === "group" ? "G" : "I"}</TD><TD>{assessment.weight ? `${assessment.weight}%` : "—"}</TD><TD>{assessment.totalSltHours > 0 ? `${assessment.totalSltHours} h` : "—"}</TD><TD>{displayDocumentValue(assessment.evaluationDefinition)}</TD><TD>{assessment.rubricName && assessment.rubricUrl ? <Link href={assessment.rubricUrl} className="font-semibold text-blue-700 underline underline-offset-2">{assessment.rubricName} ↗</Link> : assessment.rubricName ? assessment.rubricName : "—"}</TD></tr>)}</tbody>{index === assessmentPages.length - 1 ? <tfoot><tr><TD colSpan={5} className="font-semibold">Total Weightage</TD><TD className="font-semibold">{document.totals.assessmentWeight}%</TD><TD className="font-semibold">{document.totals.assessmentSlt} h</TD><TD colSpan={2}></TD></tr></tfoot> : null}</Table></PartTwoRow><PageFooter courseCode={info.courseCode} page={assessmentPlanPage + index} /></div></Page>)}
 
       {weeklyPages.map((weeks, index) => {
         const section18DetailPage = weeklyStartPage + index * 2;
