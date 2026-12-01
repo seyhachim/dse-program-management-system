@@ -91,6 +91,20 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     await page.goto(`/offerings/${before.id}/edit`);
     await expect(page.getByRole("button", { name: "Bind existing offering", exact: true })).toHaveCount(0);
     await expect(page.getByText("Edit offering", { exact: true }).first()).toBeVisible();
+    const saveChanges = page.getByRole("button", { name: "Save changes", exact: true });
+    await expect(saveChanges).toBeEnabled();
+    const updateResponse = page.waitForResponse((response) =>
+      response.request().method() === "PATCH" && response.url().endsWith(`/curriculum-bound/${before.id}`));
+    await saveChanges.click();
+    const update = await updateResponse;
+    expect(update.ok(), await update.text()).toBeTruthy();
+    const payload = update.request().postDataJSON().offering;
+    expect(payload.meetings).toBeUndefined();
+    expect(payload.coLecturerIds).toBeUndefined();
+    const reloaded = await prisma.offering.findUniqueOrThrow({ where: { id: before.id }, include: { meetings: true, enrollments: true } });
+    expect(reloaded.meetings).toEqual(before.meetings);
+    expect(reloaded.enrollments).toEqual(before.enrollments);
+    expect(reloaded.status).toBe("Planned");
   } finally {
     await context.close();
     await api.dispose();
