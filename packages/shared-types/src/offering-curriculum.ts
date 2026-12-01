@@ -72,6 +72,14 @@ export const UpdateCurriculumBoundOfferingInputSchema = z.object({
 });
 export type UpdateCurriculumBoundOfferingInput = z.infer<typeof UpdateCurriculumBoundOfferingInputSchema>;
 
+/** Explicit adoption; never changes offering status or delivery details. */
+export const AdoptCurriculumBoundOfferingInputSchema = z.object({
+  curriculumCourseId: z.string().uuid(),
+  courseSpecId: z.string().uuid(),
+  reason: z.string().trim().min(5).max(500),
+}).strict();
+export type AdoptCurriculumBoundOfferingInput = z.infer<typeof AdoptCurriculumBoundOfferingInputSchema>;
+
 export interface OfferingCurriculumServiceContract {
   listVersions(programmeId: string): Promise<OfferingCurriculumVersionRef[]>;
   listPlacements(

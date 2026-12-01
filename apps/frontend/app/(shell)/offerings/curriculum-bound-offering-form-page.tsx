@@ -76,10 +76,135 @@ function calendarMatch(
   return matches.length === 1 ? matches[0]! : null;
 }
 
+/** Dedicated adoption screen: never submits the existing timetable or teaching team. */
+function ExistingOfferingAdoption({ offering, versions }: {
+  offering: OfferingView;
+  versions: OfferingCurriculumVersionRef[];
+}) {
+  const router = useRouter();
+  const [versionId, setVersionId] = useState("");
+  const [placement, setPlacement] = useState<OfferingCurriculumPlacementRef | null>(null);
+  const [specs, setSpecs] = useState<CourseSpecVersionRef[]>([]);
+  const [specId, setSpecId] = useState(offering.courseSpec?.id ?? "");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loadingPlacement, setLoadingPlacement] = useState(false);
+  const [editOther, setEditOther] = useState(false);
+  const course = offering.course;
+  const courseId = course?.id ?? "";
+  const programmeId = course?.programmeId ?? "";
+  const studyYear = offering.programmeYear;
+  const semester = offering.semester;
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!courseId) return;
+    void coursesApi.approvedSpecVersions(courseId).then((items) => {
+      if (!cancelled) setSpecs(items);
+    }).catch((err) => { if (!cancelled) setError(message(err, "Could not load approved CourseSpecs")); });
+    return () => { cancelled = true; };
+  }, [courseId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPlacement(null);
+    if (!versionId || !programmeId || !studyYear || !semester) {
+      setLoadingPlacement(false);
+      return;
+    }
+    setLoadingPlacement(true);
+    void curriculumBoundOfferingsApi.placements(programmeId, versionId, studyYear, semester)
+      .then((items) => {
+        if (cancelled) return;
+        const matches = items.filter((item) => item.courseId === courseId);
+        setPlacement(matches.length === 1 ? matches[0]! : null);
+        if (matches.length !== 1) setError("This curriculum does not contain a unique matching course placement.");
+      })
+      .catch((err) => { if (!cancelled) setError(message(err, "Could not load curriculum placement")); })
+      .finally(() => { if (!cancelled) setLoadingPlacement(false); });
+    return () => { cancelled = true; };
+  }, [courseId, programmeId, semester, studyYear, versionId]);
+
+  const eligibleSpecs = specs.filter((item) =>
+    (!offering.courseSpec || item.id === offering.courseSpec.id) &&
+    (!placement?.courseSpecVersionId || item.id === placement.courseSpecVersionId));
+  const canSave = !saving && !loadingPlacement && placement?.curriculumVersionId === versionId &&
+    eligibleSpecs.some((item) => item.id === specId) && reason.trim().length >= 5 && reason.trim().length <= 500;
+
+  async function submit() {
+    if (!canSave || !placement) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await curriculumBoundOfferingsApi.adopt(offering.id, {
+        curriculumCourseId: placement.id, courseSpecId: specId, reason: reason.trim(),
+      });
+      router.push(BACK_HREF);
+    } catch (err) {
+      setError(message(err, "Could not bind existing Offering"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editOther) return <OfferingFormPage offeringId={offering.id} />;
+
+  return (
+    <>
+      <Topbar title="Bind existing offering" subtitle="Choose the exact approved academic context without changing delivery records." />
+      <div className="mx-auto max-w-2xl space-y-4 p-4 md:p-6">
+        <section className="space-y-2 rounded-xl border border-border bg-card p-4">
+          <h2 className="font-semibold text-foreground">{course?.code} · {offering.sectionCode} · {offering.term}</h2>
+          <p className="text-sm text-muted-foreground">Year {studyYear} · {semester ? academicSemesterLabel(semester) : "Unknown semester"} · {offering.enrolledCount} enrollments · Planned</p>
+          <p className="text-sm text-muted-foreground">The existing offering ID, schedule, attendance and enrollment records are retained. Binding does not activate the class.</p>
+        </section>
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4">
+          <label className="block space-y-1 text-sm font-medium">
+            <span>Curriculum version</span>
+            <select className="h-9 w-full rounded-md border border-input bg-background px-3" value={versionId} disabled={saving} onChange={(event) => {
+              setVersionId(event.target.value);
+              setPlacement(null);
+              setSpecId(offering.courseSpec?.id ?? "");
+              setError(null);
+            }}>
+              <option value="">Select approved or active curriculum</option>
+              {versions.filter((item) => item.status === "Approved" || item.status === "Active").map((item) => (
+                <option key={item.id} value={item.id}>{versionLabel(item)}</option>
+              ))}
+            </select>
+          </label>
+          {loadingPlacement ? <p className="text-sm text-muted-foreground">Checking exact placement…</p> : placement ? (
+            <p className="text-sm text-muted-foreground">Matching placement: {placement.courseCode} · Year {placement.yearLevel} · {academicSemesterLabel(placement.semester)}</p>
+          ) : null}
+          <label className="block space-y-1 text-sm font-medium">
+            <span>Approved CourseSpec version</span>
+            <select className="h-9 w-full rounded-md border border-input bg-background px-3" value={specId} disabled={saving || !placement} onChange={(event) => setSpecId(event.target.value)}>
+              <option value="">Select approved CourseSpec</option>
+              {eligibleSpecs.map((item) => <option key={item.id} value={item.id}>v{item.version}</option>)}
+            </select>
+          </label>
+          <label className="block space-y-1 text-sm font-medium">
+            <span>Authorized applicability decision / reason</span>
+            <textarea className="min-h-24 w-full rounded-md border border-input bg-background p-3" value={reason} maxLength={500} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="Record the programme-authorized curriculum selection and reference." />
+          </label>
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={!canSave} onClick={() => { void submit(); }}>{saving ? "Binding…" : "Bind existing offering"}</Button>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => setEditOther(true)}>Edit other details</Button>
+            <Button type="button" variant="outline" nativeButton={false} render={<Link href={BACK_HREF}>Cancel</Link>} />
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
 export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: string | null }) {
   const router = useRouter();
   const editing = Boolean(offeringId);
   const [legacyFallback, setLegacyFallback] = useState(false);
+  const [adoptionOffering, setAdoptionOffering] = useState<OfferingView | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +234,7 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
   const [capacity, setCapacity] = useState(30);
   const [status, setStatus] = useState<OfferingStatus>("Planned");
   const [meetings, setMeetings] = useState<OfferingMeetingInput[]>([]);
+  const [initialDelivery, setInitialDelivery] = useState<{ meetings: OfferingMeetingInput[]; coLecturerIds: string[] } | null>(null);
 
   const selectedPlacement = useMemo(
     () => placements.find((item) => item.id === selectedPlacementId) ?? binding?.placement ?? null,
@@ -152,6 +278,9 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
           exactBinding = await curriculumBoundOfferingsApi.binding(offeringId);
         } catch (bindingError) {
           if (bindingError instanceof ApiError && bindingError.status === 404) {
+            if (offering.status === "Planned" && offering.academicCalendarPeriodId && offering.programmeYear && offering.semester && offering.course) {
+              setAdoptionOffering(offering);
+            }
             setLegacyFallback(true);
             return;
           }
@@ -170,13 +299,13 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
         setSectionCode(offering.sectionCode);
         setCapacity(offering.capacity);
         setStatus(offering.status);
-        setMeetings(
-          offering.meetings.map(({ id: _id, durationHours: _duration, building, room, ...meeting }) => ({
-            ...meeting,
-            building: building ?? "",
-            room: room ?? "",
-          })),
-        );
+        const loadedMeetings = offering.meetings.map(({ id: _id, durationHours: _duration, lecturers: _lecturers, building, room, ...meeting }) => ({
+          ...meeting,
+          building: building ?? "",
+          room: room ?? "",
+        }));
+        setMeetings(loadedMeetings);
+        setInitialDelivery({ meetings: loadedMeetings, coLecturerIds: offering.coLecturers.map((item) => item.id) });
       } catch (loadError) {
         if (!cancelled) setError(message(loadError, "Failed to load Offering setup"));
       } finally {
@@ -263,7 +392,7 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
   }, [courseId, editing]);
 
   if (legacyFallback && offeringId) {
-    return <OfferingFormPage offeringId={offeringId} />;
+    return adoptionOffering ? <ExistingOfferingAdoption offering={adoptionOffering} versions={versions} /> : <OfferingFormPage offeringId={offeringId} />;
   }
 
   const academicLocked = editing;
@@ -327,7 +456,13 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
         await curriculumBoundOfferingsApi.create(parsed.data);
       } else {
         const { courseId: _courseId, term: _term, ...update } = offeringPayload;
-        const parsed = UpdateCurriculumBoundOfferingInputSchema.safeParse({ offering: update });
+        // A status/spec-only edit must not recreate unchanged teaching meetings.
+        // The backend's ordinary schedule-update flow is intentionally separate.
+        const parsed = UpdateCurriculumBoundOfferingInputSchema.safeParse({ offering: {
+          ...update,
+          meetings: initialDelivery && JSON.stringify(initialDelivery.meetings) === JSON.stringify(meetings) ? undefined : meetings,
+          coLecturerIds: initialDelivery && JSON.stringify([...initialDelivery.coLecturerIds].sort()) === JSON.stringify([...coLecturerIds].sort()) ? undefined : coLecturerIds,
+        } });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? "Check the Offering details");
           return;

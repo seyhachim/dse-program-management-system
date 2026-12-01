@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  AdoptCurriculumBoundOfferingInputSchema,
   CreateCurriculumBoundOfferingInputSchema,
   OfferingCurriculumPlacementsQuerySchema,
   OfferingCurriculumVersionsQuerySchema,
@@ -133,6 +134,32 @@ export function createCurriculumBoundOfferingRouter(): Router {
         res.status(201).json(
           await curriculumBoundOfferingService.create(parsed.data, req.user!.id),
         );
+      } catch (error) {
+        handleError(error, res);
+      }
+    },
+  );
+
+  router.post(
+    "/curriculum-bound/:id/adopt",
+    requirePermission("offerings:manage"),
+    async (req, res) => {
+      const parsed = AdoptCurriculumBoundOfferingInputSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "Invalid Offering adoption", details: parsed.error.flatten() });
+        return;
+      }
+      const offering = await offeringService.getById(req.params.id!);
+      if (!offering?.course) {
+        res.status(404).json({ error: "Offering not found" });
+        return;
+      }
+      if (!canManage(req, offering.course.programmeId)) {
+        res.status(403).json({ error: "You cannot adopt this Offering" });
+        return;
+      }
+      try {
+        res.json(await curriculumBoundOfferingService.adopt(req.params.id!, parsed.data, req.user!.id));
       } catch (error) {
         handleError(error, res);
       }

@@ -1,4 +1,5 @@
 import type {
+  AdoptCurriculumBoundOfferingInput,
   CreateCurriculumBoundOfferingInput,
   OfferingCurriculumBindingView,
   OfferingCurriculumPlacementRef,
@@ -38,6 +39,12 @@ export const curriculumBoundOfferingsApi = {
 
   create(input: CreateCurriculumBoundOfferingInput): Promise<OfferingView> {
     return api.post<OfferingView>("/api/offerings/curriculum-bound", input);
+  },
+
+  adopt(offeringId: string, input: AdoptCurriculumBoundOfferingInput): Promise<OfferingView> {
+    return api.post<OfferingView>(
+      `/api/offerings/curriculum-bound/${encodeURIComponent(offeringId)}/adopt`, input,
+    );
   },
 
   update(offeringId: string, input: UpdateCurriculumBoundOfferingInput): Promise<OfferingView> {

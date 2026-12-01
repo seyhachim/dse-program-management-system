@@ -1,5 +1,6 @@
 import {
   coLecturerViolation,
+  type AdoptCurriculumBoundOfferingInput,
   type AcademicCalendarServiceContract,
   type CoursesServiceContract,
   type CreateCurriculumBoundOfferingInput,
@@ -272,6 +273,96 @@ export const curriculumBoundOfferingService = {
       }
       throw error;
     }
+  },
+
+  /** Pin an existing Planned offering without rewriting delivery or academic records. */
+  async adopt(
+    offeringId: string,
+    input: AdoptCurriculumBoundOfferingInput,
+    actorId: string,
+  ): Promise<OfferingView> {
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM public."Offering" WHERE id = ${offeringId} FOR UPDATE`);
+        const existing = await tx.offering.findUnique({
+          where: { id: offeringId },
+          include: { course: true, academicCalendarPeriod: {
+            include: { calendar: { include: { academicYear: true, studyYears: true } } },
+          } },
+        });
+        if (!existing) throw new CurriculumBoundOfferingReferenceError("Offering not found");
+        const pins = await tx.$queryRaw<{ curriculumCourseId: string }[]>(Prisma.sql`
+          SELECT "curriculumCourseId" FROM offering_governance."OfferingCurriculumBinding"
+          WHERE "offeringId" = ${offeringId}
+        `);
+        if (pins.length) {
+          if (pins[0]?.curriculumCourseId === input.curriculumCourseId && existing.courseSpecId === input.courseSpecId) return;
+          throw new CurriculumBoundOfferingConflictError("Offering already has a different curriculum or CourseSpec binding");
+        }
+        if (existing.status !== "Planned") throw new CurriculumBoundOfferingReferenceError("Only an unpinned Planned Offering can be adopted");
+        if (existing.courseSpecId && existing.courseSpecId !== input.courseSpecId) {
+          throw new CurriculumBoundOfferingConflictError("Existing CourseSpec binding cannot be replaced during adoption");
+        }
+        const period = existing.academicCalendarPeriod;
+        if (!period || !existing.programmeYear || !existing.semester ||
+            period.calendar.status !== "Published" ||
+            period.calendar.academicYear.programmeId !== existing.course.programmeId ||
+            !period.calendar.studyYears.some((row) => row.studyYear === existing.programmeYear) ||
+            period.semester !== existing.semester ||
+            existing.term !== `${period.calendar.academicYear.label}-${period.semester === "First" ? "S1" : "S2"}`) {
+          throw new CurriculumBoundOfferingReferenceError("Offering must retain a matching published Academic Calendar period");
+        }
+        const placement = await tx.programmeCurriculumCourse.findFirst({
+          where: {
+            id: input.curriculumCourseId,
+            curriculumVersion: { status: { in: ["Approved", "Active"] }, curriculum: { programmeId: existing.course.programmeId } },
+          },
+        });
+        if (!placement) throw new CurriculumBoundOfferingReferenceError("Select an Approved or Active curriculum placement in this programme");
+        if (placement.courseId !== existing.courseId || placement.yearLevel !== existing.programmeYear || placement.semester !== existing.semester) {
+          throw new CurriculumBoundOfferingReferenceError("Curriculum placement must match the Offering course, study year and semester");
+        }
+        if (placement.courseSpecVersionId && placement.courseSpecVersionId !== input.courseSpecId) {
+          throw new CurriculumBoundOfferingReferenceError("Selected CourseSpec conflicts with the curriculum placement's bound version");
+        }
+        const spec = await tx.courseSpec.findFirst({
+          where: { id: input.courseSpecId, courseId: existing.courseId, reviewStatus: "Approved" },
+          select: { id: true },
+        });
+        if (!spec) throw new CurriculumBoundOfferingReferenceError("Select an Approved CourseSpec belonging to this course");
+        // Refuse assessment-specific history pending reconciliation; leave attendance and teaching records alone.
+        const counts = await Promise.all([
+          tx.offeringAssessmentDeadline.count({ where: { offeringId } }),
+          tx.assessmentResult.count({ where: { enrollment: { offeringId } } }),
+          tx.assessmentGroup.count({ where: { offeringId } }),
+          tx.studentPortfolioEvidence.count({ where: { sourceOfferingId: offeringId } }),
+          tx.qaCloAttainmentSnapshot.count({ where: { offeringId } }),
+        ]);
+        if (counts.some((count) => count > 0)) {
+          throw new CurriculumBoundOfferingConflictError("Existing assessment evidence requires an academic reconciliation before adoption");
+        }
+        const changed = await tx.offering.updateMany({
+          where: { id: offeringId, status: "Planned", courseSpecId: existing.courseSpecId },
+          data: { courseSpecId: spec.id },
+        });
+        if (changed.count !== 1) throw new CurriculumBoundOfferingConflictError("Offering changed during adoption");
+        await tx.$executeRaw(Prisma.sql`
+          INSERT INTO offering_governance."OfferingCurriculumBinding"
+            ("offeringId", "curriculumCourseId", "boundByUserId", "updatedByUserId", "adoptionReason")
+          VALUES (${offeringId}, ${placement.id}, ${actorId}, ${actorId}, ${input.reason})
+        `);
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          (["P2034", "P2002"].includes(error.code) ||
+            (error.code === "P2010" && ["40001", "40P01", "23505"].includes(String(error.meta?.code))))) {
+        // SELECT FOR UPDATE can surface a serialization failure as raw SQLSTATE
+        // 40001 (P2010), not only as Prisma's P2034 transaction conflict.
+        throw new CurriculumBoundOfferingConflictError("Concurrent binding change; reload the Offering and retry");
+      }
+      throw error;
+    }
+    return requireView(await offeringService.getById(offeringId));
   },
 
   async update(
