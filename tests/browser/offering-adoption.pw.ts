@@ -2,7 +2,7 @@ import { expect, request, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { newRoleContext } from "./auth.ts";
 
-test("#1396 authorized UI binds existing Planned offering without replacing delivery records", async ({ browser }) => {
+test("#1396 authorized UI binds existing Planned offering without replacing delivery records", async ({ browser }, testInfo) => {
   // This fixture deliberately models a legacy row. Never run its writes on a remote database.
   const url = new URL(process.env.DATABASE_URL ?? "postgresql://ci:ci@127.0.0.1:5432/dse_browser?schema=public");
   if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.pathname !== "/dse_browser") {
@@ -24,14 +24,17 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const lecturer = await prisma.user.findFirstOrThrow({ where: { roleAssignments: { some: { role: { slug: "lecturer" } } } } });
     const student = await prisma.student.findFirstOrThrow({ where: { status: "Active" } });
     const suffix = crypto.randomUUID().slice(0, 8);
+    // Retry receives a distinct calendar year; uniqueness is by year range, not label.
+    const startYear = 2098 + testInfo.retry;
+    const yearLabel = `${startYear}-${startYear + 1}-${suffix}`;
     const base = "/api/programme/programmes/dse/academic-calendar";
-    const year = await api.post(`${base}/years`, { data: { label: `2098-2099-${suffix}`, startYear: 2098, endYear: 2099, isCurrent: false } });
+    const year = await api.post(`${base}/years`, { data: { label: yearLabel, startYear, endYear: startYear + 1, isCurrent: false } });
     expect(year.ok(), await year.text()).toBeTruthy();
     const yearId = (await year.json()).id as string;
     const calendar = await api.post(`${base}/calendars`, { data: {
       academicYearId: yearId, revisionReason: "Synthetic adoption calendar", studyYears: [1],
-      periods: [{ semester: "First", teachingStart: "2098-09-01", teachingEnd: "2099-01-15" }],
-      events: [], sourceTitle: "Synthetic adoption smoke", sourcePublishedAt: "2098-08-01",
+      periods: [{ semester: "First", teachingStart: `${startYear}-09-01`, teachingEnd: `${startYear + 1}-01-15` }],
+      events: [], sourceTitle: "Synthetic adoption smoke", sourcePublishedAt: `${startYear}-08-01`,
       sourceUrl: null, sourceFileRef: null, sourceNote: "Isolated browser fixture",
     } });
     expect(calendar.ok(), await calendar.text()).toBeTruthy();
@@ -56,7 +59,7 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     }
     const placement = await prisma.programmeCurriculumCourse.findFirstOrThrow({ where: { curriculumVersionId: versionId, courseId: spec.courseId } });
     const before = await prisma.offering.create({ data: {
-      courseId: spec.courseId, term: `2098-2099-${suffix}-S1`, sectionCode: "M1", status: "Planned",
+      courseId: spec.courseId, term: `${yearLabel}-S1`, sectionCode: "M1", status: "Planned",
       semester: "First", programmeYear: 1, academicCalendarPeriodId: periodId, lecturerId: lecturer.id,
       meetings: { create: { dayOfWeek: "Monday", startTime: "07:00", endTime: "11:00" } },
       enrollments: { create: { studentId: student.id } },
@@ -68,13 +71,13 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const bind = page.getByRole("button", { name: "Bind existing offering", exact: true });
     await expect(bind).toBeVisible();
     await expect(bind).toBeDisabled();
-    await page.getByLabel("Curriculum version", { exact: true }).selectOption(versionId);
+    await page.getByRole("combobox", { name: "Curriculum version", exact: true }).selectOption(versionId, { timeout: 10_000 });
     await expect(page.getByText(/Matching placement: CS101/)).toBeVisible();
-    await page.getByLabel("Approved CourseSpec version", { exact: true }).selectOption(spec.id);
-    await page.getByLabel("Authorized applicability decision / reason").fill("Synthetic programme-authorized decision");
+    await page.getByRole("combobox", { name: "Approved CourseSpec version", exact: true }).selectOption(spec.id, { timeout: 10_000 });
+    await page.getByRole("textbox", { name: "Authorized applicability decision / reason" }).fill("Synthetic programme-authorized decision", { timeout: 10_000 });
     await expect(bind).toBeEnabled();
     const saved = page.waitForResponse((response) =>
-      response.request().method() === "POST" && response.url().endsWith(`/curriculum-bound/${before.id}/adopt`));
+      response.request().method() === "POST" && response.url().endsWith(`/curriculum-bound/${before.id}/adopt`), { timeout: 10_000 });
     await bind.click();
     const response = await saved;
     expect(response.ok(), await response.text()).toBeTruthy();
@@ -94,7 +97,7 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const saveChanges = page.getByRole("button", { name: "Save changes", exact: true });
     await expect(saveChanges).toBeEnabled();
     const updateResponse = page.waitForResponse((response) =>
-      response.request().method() === "PATCH" && response.url().endsWith(`/curriculum-bound/${before.id}`));
+      response.request().method() === "PATCH" && response.url().endsWith(`/curriculum-bound/${before.id}`), { timeout: 10_000 });
     await saveChanges.click();
     const update = await updateResponse;
     expect(update.ok(), await update.text()).toBeTruthy();
@@ -106,8 +109,6 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     expect(reloaded.enrollments).toEqual(before.enrollments);
     expect(reloaded.status).toBe("Planned");
   } finally {
-    await context.close();
-    await api.dispose();
-    await prisma.$disconnect();
+    await Promise.allSettled([context.close(), api.dispose(), prisma.$disconnect()]);
   }
 });
