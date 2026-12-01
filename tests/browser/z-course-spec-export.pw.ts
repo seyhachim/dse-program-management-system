@@ -134,6 +134,24 @@ test("#1280 TSA301-shaped synthetic review PDF and Word downloads", async ({ bro
     const pageCount = await pages.count();
     expect(pageCount).toBeGreaterThan(1);
 
+    // The DOM can contain all rows while the raster PDF clips them. Verify the
+    // actual assessment table geometry against the footer and page bounds.
+    const assessmentPages = page.locator("[data-assessment-plan-page]");
+    await expect(assessmentPages).toHaveCount(3);
+    const assessmentRows = assessmentPages.locator(".section17-assessment-table > tbody > tr");
+    await expect(assessmentRows).toHaveCount(items.length);
+    for (const item of items) {
+      await expect(assessmentRows.filter({ hasText: item.name })).toHaveCount(1);
+    }
+    await expect(assessmentPages.locator(".section17-assessment-table tfoot")).toHaveCount(1);
+    for (const assessmentPage of await assessmentPages.all()) {
+      const table = await assessmentPage.locator(".section17-assessment-table").boundingBox();
+      const footer = await assessmentPage.locator(":scope > div.absolute").boundingBox();
+      expect(table).not.toBeNull();
+      expect(footer).not.toBeNull();
+      expect(table!.y + table!.height).toBeLessThanOrEqual(footer!.y);
+    }
+
     await download.click();
     const pdfPromise = page.waitForEvent("download", { timeout: 100_000 });
     await page.getByRole("menuitem", { name: "Download PDF" }).click();
