@@ -10,7 +10,7 @@ import { academicCalendarService } from "../programme/academic-calendar-service.
 import { curriculumWorkflowService } from "../programme/curriculum-workflow-service.ts";
 import { gradingScaleService } from "../programme/grading-scale-service.ts";
 import { studentsPlugin } from "../students/index.ts";
-import { curriculumBoundOfferingService } from "./curriculum-bound-service.ts";
+import { CurriculumBoundOfferingConflictError, curriculumBoundOfferingService } from "./curriculum-bound-service.ts";
 import { offeringService } from "./service.ts";
 
 process.env.JWT_SECRET ??= "issue-968-curriculum-binding-test-secret-at-least-32-characters";
@@ -262,6 +262,9 @@ dbDescribe("curriculum-bound Offerings", () => {
       curriculumBoundOfferingService.adopt(target.id, request, actor.id),
     ]);
     expect(attempts.some((result) => result.status === "fulfilled")).toBe(true);
+    for (const result of attempts) {
+      if (result.status === "rejected") expect(result.reason).toBeInstanceOf(CurriculumBoundOfferingConflictError);
+    }
     await curriculumBoundOfferingService.adopt(target.id, request, actor.id);
     // A legacy offering can already have the same approved spec without a pinned curriculum.
     // The database forbids assessment evidence on completely unbound offerings.
