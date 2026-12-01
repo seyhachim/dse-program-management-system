@@ -346,12 +346,12 @@ export function ReviewSubmitSection({
                 >
                   <span
                     aria-current={active ? "step" : undefined}
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 bg-card text-[10px] font-semibold ${
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-semibold ${
                       active
                         ? "border-primary bg-primary text-primary-foreground shadow-sm"
                         : passed
-                          ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                          : "border-border text-muted-foreground"
+                          ? "border-success-foreground bg-success-bg text-success-foreground"
+                          : "border-border bg-card text-muted-foreground"
                     }`}
                   >
                     {passed ? "✓" : index + 1}
@@ -360,7 +360,7 @@ export function ReviewSubmitSection({
                     <span
                       aria-hidden="true"
                       className={`mx-1 h-px min-w-0 flex-1 ${
-                        passed ? "bg-emerald-500" : "bg-border"
+                        passed ? "bg-success" : "bg-border"
                       }`}
                     />
                   ) : null}
@@ -390,19 +390,19 @@ export function ReviewSubmitSection({
                   {index < FLOW.length - 1 ? (
                     <div
                       className={`absolute left-[calc(50%+18px)] right-[-50%] top-[18px] h-px ${
-                        nextPassed || passed ? "bg-emerald-500" : "bg-border"
+                        nextPassed || passed ? "bg-success" : "bg-border"
                       }`}
                     />
                   ) : null}
 
                   <div className="relative flex flex-col items-center text-center">
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 bg-card text-xs font-semibold ${
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-semibold ${
                         active
                           ? "border-primary bg-primary text-primary-foreground shadow-sm"
                           : passed
-                            ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                            : "border-border text-muted-foreground"
+                            ? "border-success-foreground bg-success-bg text-success-foreground"
+                            : "border-border bg-card text-muted-foreground"
                       }`}
                     >
                       {passed ? "✓" : index + 1}
@@ -427,8 +427,8 @@ export function ReviewSubmitSection({
         <div
           className={`mt-4 rounded-lg border px-3 py-2.5 text-xs ${
             ready && review.status === "draft"
-              ? "border-emerald-200 bg-emerald-50/60 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-200"
-              : "border-blue-200/70 bg-blue-50/60 text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/20 dark:text-blue-200"
+              ? "border-border bg-success-bg text-success-foreground"
+              : "border-border bg-info-bg text-info-foreground"
           }`}
         >
           {statusMessage}
@@ -472,7 +472,7 @@ export function ReviewSubmitSection({
             </div>
             <span
               className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${
-                authoringReady ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                authoringReady ? "bg-success-bg text-success-foreground" : "bg-warning-bg text-warning-foreground"
               }`}
             >
               {completedAuthoring.length}/{authoringItems.length} authoring areas complete
@@ -492,12 +492,12 @@ export function ReviewSubmitSection({
                   }`}
                 >
                   {done ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-success-foreground" />
                   ) : (
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-warning-foreground" />
                   )}
                   <span className="min-w-0 flex-1 text-xs text-foreground">{section.title}</span>
-                  <span className={`shrink-0 text-[11px] ${done ? "text-emerald-600" : "text-amber-600"}`}>
+                  <span className={`shrink-0 text-[11px] ${done ? "text-success-foreground" : "text-warning-foreground"}`}>
                     {done ? "Complete" : "Incomplete"}
                   </span>
                 </button>
@@ -519,19 +519,19 @@ export function ReviewSubmitSection({
                 alignmentLoading
                   ? "cursor-default border-border bg-muted/20"
                   : constructiveAlignmentReady
-                    ? "cursor-default border-emerald-200 bg-emerald-50/60"
+                    ? "cursor-default border-border bg-success-bg"
                     : editingEnabled
-                      ? "border-amber-200 bg-amber-50/60 transition-colors hover:bg-amber-50"
-                      : "cursor-default border-amber-200 bg-amber-50/60"
+                      ? "border-border bg-warning-bg transition-colors hover:bg-surface-hover"
+                      : "cursor-default border-border bg-warning-bg"
               }`}
             >
               <span className="flex items-start gap-2">
                 {alignmentLoading ? (
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 ) : constructiveAlignmentReady ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-foreground" />
                 ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
@@ -543,8 +543,8 @@ export function ReviewSubmitSection({
                         alignmentLoading
                           ? "text-muted-foreground"
                           : constructiveAlignmentReady
-                            ? "text-emerald-600"
-                            : "text-amber-600"
+                            ? "text-success-foreground"
+                            : "text-warning-foreground"
                       }`}
                     >
                       {alignmentLoading
@@ -554,7 +554,7 @@ export function ReviewSubmitSection({
                           : "Needs attention"}
                     </span>
                   </span>
-                  <span className="mt-1 block text-[11px] leading-4 text-muted-foreground">
+                  <span className="mt-1 block text-[11px] leading-4 text-foreground">
                     {alignmentLoading
                       ? "Checking current CLO, Weekly Plan, and Assessment links."
                       : constructiveAlignmentReady
@@ -562,7 +562,7 @@ export function ReviewSubmitSection({
                         : CONSTRUCTIVE_ALIGNMENT_BLOCKING_COPY}
                   </span>
                   {editingEnabled && alignmentIncomplete ? (
-                    <span className="mt-2 block text-[11px] font-medium text-amber-700">
+                    <span className="mt-2 block text-[11px] font-medium text-warning-foreground">
                       Review Constructive Alignment →
                     </span>
                   ) : null}
@@ -597,7 +597,7 @@ export function ReviewSubmitSection({
                 <button
                   type="button"
                   onClick={() => onGoToSection("mapping")}
-                  className="w-full rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-left text-xs text-amber-900 transition-colors hover:bg-amber-50"
+                  className="w-full rounded-lg border border-border bg-warning-bg p-3 text-left text-xs text-warning-foreground transition-colors hover:bg-surface-hover"
                 >
                   <span className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -616,7 +616,7 @@ export function ReviewSubmitSection({
                   key={item.id}
                   type="button"
                   onClick={() => goToReadinessItem(item)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-left text-xs text-amber-900 transition-colors hover:bg-amber-50"
+                  className="flex w-full items-center gap-2 rounded-lg border border-border bg-warning-bg p-3 text-left text-xs text-warning-foreground transition-colors hover:bg-surface-hover"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 flex-1">Complete {item.title}</span>
@@ -628,21 +628,21 @@ export function ReviewSubmitSection({
               ) : null}
             </div>
           ) : review.status === "draft" ? (
-            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-800">
+            <div className="mt-4 rounded-lg border border-border bg-success-bg p-4 text-xs text-success-foreground">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <div className="min-w-0">
                   <p className="font-semibold">All authoring areas are complete and Constructive Alignment passed.</p>
-                  <p className="mt-1 text-emerald-700">Specification Date will be assigned automatically when you submit.</p>
+                  <p className="mt-1 text-success-foreground">Specification Date will be assigned automatically when you submit.</p>
                 </div>
               </div>
             </div>
           ) : review.status === "changesRequested" ? (
-            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-900">
+            <div className="mt-4 rounded-lg border border-border bg-warning-bg p-4 text-xs text-warning-foreground">
               <p className="font-semibold">Changes requested.</p>
               <p className="mt-1">Review the comments and update the course specification before resubmitting.</p>
               {legacyMissingResubmissionDate ? (
-                <div className="mt-3 rounded-lg border border-amber-300 bg-background/70 p-3">
+                <div className="mt-3 rounded-lg border border-warning-foreground/40 bg-background/70 p-3">
                   <p className="font-semibold">Original Specification Date is missing.</p>
                   <p className="mt-1">
                     PMS will not invent a new date during resubmission. This legacy record needs an authorized repair before it can be resubmitted.
@@ -653,7 +653,7 @@ export function ReviewSubmitSection({
                 <button
                   type="button"
                   onClick={() => onGoToSection("mapping")}
-                  className="mt-3 w-full rounded-lg border border-amber-300 bg-background/70 p-3 text-left"
+                  className="mt-3 w-full rounded-lg border border-warning-foreground/40 bg-background/70 p-3 text-left"
                 >
                   <span className="block font-semibold">Constructive Alignment needs attention.</span>
                   <span className="mt-1 block">
@@ -664,17 +664,17 @@ export function ReviewSubmitSection({
               ) : null}
             </div>
           ) : review.status === "approved" ? (
-            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-800">
+            <div className="mt-4 rounded-lg border border-border bg-success-bg p-4 text-xs text-success-foreground">
               <div className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <div className="min-w-0">
                   <p className="font-semibold">Course specification approved.</p>
-                  <p className="mt-1 text-emerald-700">The approved version is locked for editing.</p>
+                  <p className="mt-1 text-success-foreground">The approved version is locked for editing.</p>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="mt-4 rounded-lg border border-blue-200/70 bg-blue-50/60 p-4 text-xs text-blue-800">
+            <div className="mt-4 rounded-lg border border-border bg-info-bg p-4 text-xs text-info-foreground">
               <p className="font-semibold">No action required from you right now.</p>
               <p className="mt-1">The course specification is locked while it is in the review workflow.</p>
             </div>
@@ -697,10 +697,10 @@ export function ReviewSubmitSection({
           <span
             className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${
               hasPersistedSpecificationDate
-                ? "bg-emerald-50 text-emerald-700"
+                ? "bg-success-bg text-success-foreground"
                 : review.status === "draft"
-                  ? "bg-blue-50 text-blue-700"
-                  : "bg-amber-50 text-amber-700"
+                  ? "bg-info-bg text-info-foreground"
+                  : "bg-warning-bg text-warning-foreground"
             }`}
           >
             {hasPersistedSpecificationDate
@@ -751,7 +751,7 @@ export function ReviewSubmitSection({
             <div className="flex items-start gap-3">
               <div className="shrink-0 rounded-full bg-primary/10 p-2">
                 {review.status === "approved" ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 text-success-foreground" />
                 ) : waitingForReview ? (
                   <Clock3 className="h-4 w-4 text-primary" />
                 ) : (
@@ -818,11 +818,11 @@ export function ReviewSubmitSection({
           <div className="mt-4 rounded-lg border border-border bg-background px-3 py-2.5">
             <div className="flex items-start gap-2">
               {review.status === "draft" && !ready ? (
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
               ) : review.status === "approved" ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-foreground" />
               ) : (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-foreground" />
               )}
               <p className="min-w-0 text-xs font-medium text-foreground">
                 {review.status === "draft"
@@ -931,9 +931,9 @@ export function ReviewSubmitSection({
       <div
         className={`sticky bottom-3 z-10 rounded-xl border p-3 shadow-lg backdrop-blur ${
           review.status === "approved"
-            ? "border-emerald-200 bg-card/95 dark:border-emerald-900/50"
+            ? "border-success-foreground/40 bg-card/95"
             : ready && editingEnabled
-              ? "border-emerald-200 bg-card/95 dark:border-emerald-900/50"
+              ? "border-success-foreground/40 bg-card/95"
               : "border-border bg-card/95"
         }`}
       >
@@ -941,7 +941,7 @@ export function ReviewSubmitSection({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {review.status === "approved" || (ready && editingEnabled) ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-success-foreground" />
               ) : (
                 <Clock3 className="h-4 w-4 shrink-0 text-primary" />
               )}
@@ -982,7 +982,7 @@ export function ReviewSubmitSection({
             {editingEnabled ? (
               <span
                 className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${
-                  authoringReady ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                  authoringReady ? "bg-success-bg text-success-foreground" : "bg-warning-bg text-warning-foreground"
                 }`}
               >
                 {completedAuthoring.length}/{authoringItems.length} authoring
