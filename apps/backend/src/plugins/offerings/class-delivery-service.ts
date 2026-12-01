@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import type {
   ClassSessionStatus,
   ClassSessionStatusView,
@@ -286,9 +287,11 @@ export const classDeliveryService = {
     offeringId: string,
     offeringMeetingId: string,
     date: string,
+    transaction?: Prisma.TransactionClient,
+    linkLegacyEvidence = true,
   ): Promise<TeachingSessionOccurrenceView> {
     parseDateOnly(date);
-    return prisma.$transaction(async (tx) => {
+    const resolve = async (tx: Prisma.TransactionClient) => {
       // Historical occurrences are immutable schedule snapshots. Return one before
       // consulting today's live timetable/period so later legitimate schedule edits
       // cannot make an already materialized occurrence unreadable.
@@ -364,7 +367,7 @@ export const classDeliveryService = {
         WHERE "offeringId" = ${offeringId}
           AND "dayOfWeek" = ${meeting.dayOfWeek}
       `;
-      if (Number(matchingMeetings[0]?.count ?? 0n) === 1) {
+      if (linkLegacyEvidence && Number(matchingMeetings[0]?.count ?? 0n) === 1) {
         await tx.$executeRaw`
           UPDATE "pms_attendance"."LecturerArrivalConfirmation"
           SET "occurrenceId" = ${row.id}
@@ -382,7 +385,8 @@ export const classDeliveryService = {
       }
 
       return occurrenceView(row);
-    });
+    };
+    return transaction ? resolve(transaction) : prisma.$transaction(resolve);
   },
 
   async getLecturerArrival(offeringId: string, date: string): Promise<LecturerArrivalConfirmationView | null> {
