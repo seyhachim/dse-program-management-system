@@ -465,6 +465,19 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Upload CourseSpec light and dark visual evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coursespec-theme-visual-${{ github.run_id }}
+          path: |
+            tests/browser/test-results/**/review-submit-light-desktop.png
+            tests/browser/test-results/**/review-submit-dark-desktop.png
+            tests/browser/test-results/**/review-submit-light-mobile.png
+            tests/browser/test-results/**/review-submit-dark-mobile.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

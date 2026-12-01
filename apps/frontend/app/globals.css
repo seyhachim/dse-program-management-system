@@ -78,12 +78,15 @@
      read by meaning (success/warning/error/info/inactive) rather than by
      the live/upcoming/tournament/neutral vocabulary StatusBadge coined. */
   --success: var(--status-live);
+  --success-foreground: #166534;
   --success-bg: var(--status-live-bg);
   --warning: var(--status-upcoming);
+  --warning-foreground: #854d0e;
   --warning-bg: var(--status-upcoming-bg);
   --error: #dc2626;
   --error-bg: #fee2e2;
   --info: var(--primary);
+  --info-foreground: #1e40af;
   --info-bg: var(--accent);
   --inactive: var(--status-neutral);
   --inactive-bg: var(--status-neutral-bg);
@@ -163,12 +166,15 @@
   --status-neutral-bg: rgba(100, 116, 139, 0.2);
 
   --success: var(--status-live);
+  --success-foreground: #86efac;
   --success-bg: var(--status-live-bg);
   --warning: var(--status-upcoming);
+  --warning-foreground: #fcd34d;
   --warning-bg: var(--status-upcoming-bg);
   --error: #f87171;
   --error-bg: rgba(248, 113, 113, 0.16);
   --info: var(--primary-hover);
+  --info-foreground: #93c5fd;
   --info-bg: rgba(59, 130, 246, 0.16);
   --inactive: var(--status-neutral);
   --inactive-bg: var(--status-neutral-bg);
