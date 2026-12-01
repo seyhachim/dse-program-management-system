@@ -98,6 +98,36 @@ integrationDescribe("backend integration authorization boundaries", () => {
     await prisma.$disconnect();
   });
 
+  test("existing offering adoption requires authorization and matching published context", async () => {
+    const offering = await prisma.offering.create({
+      data: { courseId: context.courses.cs101.id, term: `adoption-auth-${crypto.randomUUID()}`, sectionCode: "A", status: "Planned" },
+    });
+    const path = `/api/offerings/curriculum-bound/${offering.id}/adopt`;
+    const body = {
+      curriculumCourseId: context.curriculum.draftPlacementId,
+      courseSpecId: context.cs101SpecId,
+      reason: "Synthetic authorization check",
+    };
+    try {
+      expect((await request(path, { method: "POST", body })).status).toBe(401);
+      for (const actor of [context.users.student, context.users.lecturer]) {
+        expect((await request(path, { method: "POST", token: signToken(actor), body })).status).toBe(403);
+      }
+      const outsideProgramme = {
+        ...context.users.coordinator,
+        programmeRoles: [{ role: "program_coordinator" as const, programmeId: "other-programme" }],
+      };
+      expect((await request(path, { method: "POST", token: signToken(outsideProgramme), body })).status).toBe(403);
+      expect((await request(path, { method: "POST", token: signToken(context.users.coordinator), body })).status).toBe(400);
+      expect((await request(path, { method: "POST", token: signToken(context.users.admin), body: { ...body, status: "Active" } })).status).toBe(400);
+      const after = await prisma.offering.findUniqueOrThrow({ where: { id: offering.id } });
+      expect(after.courseSpecId).toBeNull();
+      expect(after.status).toBe("Planned");
+    } finally {
+      await prisma.offering.delete({ where: { id: offering.id } });
+    }
+  });
+
   test("curriculum competency framework and map routes enforce programme authorization", async () => {
     const lecturerToken = signToken(context.users.lecturer);
     const coordinatorToken = signToken(context.users.coordinator);
