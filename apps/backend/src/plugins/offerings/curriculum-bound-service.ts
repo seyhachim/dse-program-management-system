@@ -353,7 +353,11 @@ export const curriculumBoundOfferingService = {
         `);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2034", "P2002"].includes(error.code)) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          (["P2034", "P2002"].includes(error.code) ||
+            (error.code === "P2010" && ["40001", "40P01", "23505"].includes(String(error.meta?.code))))) {
+        // SELECT FOR UPDATE can surface a serialization failure as raw SQLSTATE
+        // 40001 (P2010), not only as Prisma's P2034 transaction conflict.
         throw new CurriculumBoundOfferingConflictError("Concurrent binding change; reload the Offering and retry");
       }
       throw error;
