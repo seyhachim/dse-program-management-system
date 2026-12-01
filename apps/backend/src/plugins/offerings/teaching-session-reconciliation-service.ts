@@ -259,6 +259,12 @@ export const teachingSessionReconciliationService = {
       // modifying legacy evidence as a side effect of a retrospective claim.
       const occurrence = a.existing ? occurrenceView(a.existing)
         : await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date,tx,false);
+      // The resolver's concurrent insert fallback may return a row without
+      // locking it; acquire the occurrence lock before reading its revision.
+      await tx.$queryRaw`
+        SELECT id FROM "pms_attendance"."TeachingSessionOccurrence"
+        WHERE id=${occurrence.id} FOR UPDATE
+      `;
       const current = await latest(tx,occurrence.id);
       if (current && current.newSnapshot.submittedById !== user.id) {
         throw new ReconciliationAuthorizationError("Another lecturer authored this explanation; request programme review");

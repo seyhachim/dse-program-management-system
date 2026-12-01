@@ -27,23 +27,34 @@ async function fixture(options: { planned?: boolean; twoMeetings?: boolean; late
     code: `REC-${crypto.randomUUID()}`, title: "Reconciliation fixture", programmeId: "dse", lecturerId: lecturer.id,
   } });
   let periodId: string | undefined;
+  let term = `REC-${crypto.randomUUID()}`;
   if (options.planned) {
     const year = await prisma.academicYear.upsert({
       where: { programmeId_startYear_endYear: { programmeId: "dse", startYear: 2020, endYear: 2021 } },
       update: {}, create: { programmeId: "dse", label: "2020-2021", startYear: 2020, endYear: 2021 },
     });
-    const calendar = await prisma.academicCalendar.create({ data: {
-      academicYearId: year.id, seriesKey: crypto.randomUUID(), status: "Published", createdById: manager.id,
-      publishedById: manager.id, publishedAt: new Date("2020-09-01T00:00:00Z"),
+    // Calendar children must be created while Draft, then the canonical revision
+    // published. Exercise the real calendar-linked Offering integrity trigger.
+    const calendar = await prisma.academicCalendar.create({
+      data: {
+        academicYearId: year.id, seriesKey: crypto.randomUUID(), createdById: manager.id,
+        sourceTitle: "Synthetic CI calendar", sourceNote: "Isolated test fixture",
+        studyYears: { create: [{ studyYear: 4 }] },
+        periods: { create: [{ semester: "First", teachingStart: new Date("2020-09-01"), teachingEnd: new Date("2020-09-30") }] },
+      },
+      include: { periods: true },
+    });
+    await prisma.academicCalendar.update({ where: { id:calendar.id }, data: {
+      status: "Published", publishedById: manager.id, publishedAt: new Date("2020-09-01T00:00:00Z"),
     } });
-    periodId = (await prisma.academicCalendarPeriod.create({ data: {
-      calendarId: calendar.id, semester: "First", teachingStart: new Date("2020-09-01"), teachingEnd: new Date("2020-09-30"),
-    } })).id;
+    periodId = calendar.periods[0]!.id;
+    term = year.label + "-S1";
   }
   const offering = await prisma.offering.create({ data: {
-    courseId: course.id, lecturerId: lecturer.id, term: `REC-${crypto.randomUUID()}`,
+    courseId: course.id, lecturerId: lecturer.id, term,
     status: options.planned ? "Planned" : "Active",
-    academicCalendarPeriodId: periodId, startDate: new Date("2020-09-01"), endDate: new Date("2020-09-30"),
+    ...(periodId ? { academicCalendarPeriodId: periodId, semester: "First" as const, programmeYear: 4 }
+      : { startDate: new Date("2020-09-01"), endDate: new Date("2020-09-30") }),
     coLecturers: { create: [{ lecturerId: other.id }] },
     meetings: { create: [
       { dayOfWeek: "Tuesday", startTime: "09:00", endTime: "11:00", lecturers: { create: {
