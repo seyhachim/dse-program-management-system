@@ -320,7 +320,7 @@ export function AssessmentSection({
           <ClipboardList className="h-4 w-4 text-muted-foreground" />
           <h3 className="text-sm font-semibold text-foreground">Assessment Plan</h3>
           {isTsaPilot && inactive.length > 0 ? (
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowInactive(!showInactive)} aria-expanded={showInactive}>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowInactive(!showInactive)} aria-expanded={showInactive} aria-label={`${showInactive ? "Hide" : "View"} inactive assessment records${showInactive ? " (view options)" : ""}`}>
               {showInactive ? "Hide" : "Show"} inactive ({inactive.length})
             </Button>
           ) : null}
@@ -370,7 +370,7 @@ export function AssessmentSection({
                       <tr key={`summary-${group.code}`} className="border-b border-border bg-muted/30 align-top">
                         <td className="py-3 pr-2 text-muted-foreground">{number}</td>
                         <td className="py-3 pr-3">
-                          <button type="button" aria-expanded={isExpanded} onClick={() => toggleGroup(group.code)} className="flex items-start gap-2 text-left font-medium text-foreground hover:underline">
+                          <button type="button" aria-expanded={isExpanded} aria-label={`View ${group.code} — ${group.title} components (${isExpanded ? "collapse" : "expand"})`} onClick={() => toggleGroup(group.code)} className="flex items-start gap-2 text-left font-medium text-foreground hover:underline">
                             {isExpanded ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
                             <span>{group.code} — {group.title}<span className="block text-xs font-normal text-muted-foreground">{group.items.length} components</span></span>
                           </button>
