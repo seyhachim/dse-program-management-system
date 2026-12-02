@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import type { OfferingView } from "@dse-pms/shared-types";
-import { offeringSaveFeedbackKey, recordConfirmedOfferingSave } from "./offering-save-feedback";
+import { offeringSaveFeedbackKey, recordConfirmedOfferingSave, type OfferingSaveFeedback } from "./offering-save-feedback";
 import { protectedQueryKey } from "./query-client";
 
 const listKey = (userId: string) => protectedQueryKey({ userId }, "offerings", "list");
@@ -18,13 +18,13 @@ describe("confirmed offering save feedback", () => {
       client.setQueryData(listKey("admin"), [sibling, before]);
       client.setQueryData(listKey("other-user"), [before]);
       await recordConfirmedOfferingSave(client, "admin", saved, "activated");
-      expect(client.getQueryData(listKey("admin"))).toEqual([sibling, saved]);
+      expect(client.getQueryData<OfferingView[]>(listKey("admin"))).toEqual([sibling, saved]);
       expect(client.getQueryState(listKey("admin"))?.isInvalidated).toBe(true);
-      expect(client.getQueryData(listKey("other-user"))).toEqual([before]);
-      expect(client.getQueryData(offeringSaveFeedbackKey("admin"))).toEqual({
+      expect(client.getQueryData<OfferingView[]>(listKey("other-user"))).toEqual([before]);
+      expect(client.getQueryData<OfferingSaveFeedback>(offeringSaveFeedbackKey("admin"))).toEqual({
         message: "TSA301 · M2: activated successfully.",
       });
-      expect(client.getQueryData(offeringSaveFeedbackKey("other-user"))).toBeUndefined();
+      expect(client.getQueryData<OfferingSaveFeedback>(offeringSaveFeedbackKey("other-user"))).toBeUndefined();
     } finally {
       client.clear();
     }
@@ -34,8 +34,8 @@ describe("confirmed offering save feedback", () => {
     const client = new QueryClient();
     try {
       await recordConfirmedOfferingSave(client, "admin", fixture("m2", "Planned"), "bound");
-      expect(client.getQueryData(listKey("admin"))).toBeUndefined();
-      expect(client.getQueryData(offeringSaveFeedbackKey("admin"))).toEqual({
+      expect(client.getQueryData<OfferingView[]>(listKey("admin"))).toBeUndefined();
+      expect(client.getQueryData<OfferingSaveFeedback>(offeringSaveFeedbackKey("admin"))).toEqual({
         message: "TSA301 · M2: binding saved successfully. The offering remains Planned.",
       });
     } finally {
