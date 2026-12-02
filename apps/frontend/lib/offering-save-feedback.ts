@@ -32,9 +32,9 @@ export async function recordConfirmedOfferingSave(
       : kind === "created"
         ? "created successfully."
         : "changes saved successfully.";
-  queryClient.setQueryData<OfferingSaveFeedback | null>(offeringSaveFeedbackKey(userId), {
+  queryClient.setQueryData<OfferingSaveFeedback>(offeringSaveFeedbackKey(userId), () => ({
     message: `${label}: ${action}`,
-  });
+  }));
 
   // An older in-flight list read must not overwrite the confirmed response.
   // The mutation registry refreshes related resources; mark this exact list
