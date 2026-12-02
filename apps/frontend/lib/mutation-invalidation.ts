@@ -90,6 +90,17 @@ export function invalidationForSuccessfulMutation(
   }
 
   if (
+    (method === "PATCH" && /^\/api\/offerings\/curriculum-bound\/[^/]+$/.test(cleanPath)) ||
+    (method === "POST" && /^\/api\/offerings\/curriculum-bound\/[^/]+\/adopt$/.test(cleanPath))
+  ) {
+    return {
+      domain: "offerings",
+      resources: ["offerings", "courses", "dashboard"],
+      reason: "Confirmed curriculum-bound Offering changes affect offering lists, course projections, and dashboard summary.",
+    };
+  }
+
+  if (
     /^\/api\/offerings(?:\/[^/]+)?$/.test(cleanPath) &&
     !cleanPath.includes("/attendance")
   ) {
