@@ -2,7 +2,7 @@ import { expect, request, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { newRoleContext } from "./auth.ts";
 
-test("#1396 authorized UI binds existing Planned offering without replacing delivery records", async ({ browser }, testInfo) => {
+test("#1396 authorized UI binds and activates existing Planned offering with one save and no delivery-record replacement", async ({ browser }, testInfo) => {
   // This fixture deliberately models a legacy row. Never run its writes on a remote database.
   const url = new URL(process.env.DATABASE_URL ?? "postgresql://ci:ci@127.0.0.1:5432/dse_browser?schema=public");
   if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.pathname !== "/dse_browser") {
@@ -67,7 +67,18 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
 
     const page = await context.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/offerings/${before.id}/edit`);
+    // Warm the shared list cache and retain it across client-side navigation.
+    await page.goto("/offerings");
+    const groupRow = page.getByRole("row").filter({ hasText: `${yearLabel}-S1` });
+    await expect(groupRow.getByText("Planned", { exact: true })).toBeVisible();
+    const openEdit = async () => {
+      const expand = groupRow.getByRole("button", { name: "Expand row", exact: true });
+      if (await expand.count()) await expand.click();
+      await groupRow.locator("xpath=following-sibling::tr[1]")
+        .getByRole("button", { name: "Edit Class M1", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/offerings/${before.id}/edit$`));
+    };
+    await openEdit();
     const bind = page.getByRole("button", { name: "Bind existing offering", exact: true });
     await expect(bind).toBeVisible();
     await expect(bind).toBeDisabled();
@@ -82,6 +93,8 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const response = await saved;
     expect(response.ok(), await response.text()).toBeTruthy();
     await expect(page).toHaveURL(/\/offerings$/);
+    await expect(page.getByRole("status").filter({ hasText: "binding saved successfully" })).toBeVisible();
+    await expect(groupRow.getByText("Planned", { exact: true })).toBeVisible();
 
     const after = await prisma.offering.findUniqueOrThrow({ where: { id: before.id }, include: { meetings: true, enrollments: true } });
     expect(after.status).toBe("Planned");
@@ -91,10 +104,11 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const pin = await api.get(`/api/offerings/curriculum-binding/${before.id}`);
     expect(pin.ok(), await pin.text()).toBeTruthy();
     expect((await pin.json()).curriculumCourseId).toBe(placement.id);
-    await page.goto(`/offerings/${before.id}/edit`);
+    await openEdit();
     await expect(page.getByRole("button", { name: "Bind existing offering", exact: true })).toHaveCount(0);
     await expect(page.getByText("Edit offering", { exact: true }).first()).toBeVisible();
     const saveChanges = page.getByRole("button", { name: "Save changes", exact: true });
+    await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Active");
     await expect(saveChanges).toBeEnabled();
     const updateResponse = page.waitForResponse((response) =>
       response.request().method() === "PATCH" && response.url().endsWith(`/curriculum-bound/${before.id}`), { timeout: 10_000 });
@@ -102,12 +116,17 @@ test("#1396 authorized UI binds existing Planned offering without replacing deli
     const update = await updateResponse;
     expect(update.ok(), await update.text()).toBeTruthy();
     const payload = update.request().postDataJSON().offering;
+    expect(payload.status).toBe("Active");
     expect(payload.meetings).toBeUndefined();
     expect(payload.coLecturerIds).toBeUndefined();
     const reloaded = await prisma.offering.findUniqueOrThrow({ where: { id: before.id }, include: { meetings: true, enrollments: true } });
     expect(reloaded.meetings).toEqual(before.meetings);
     expect(reloaded.enrollments).toEqual(before.enrollments);
-    expect(reloaded.status).toBe("Planned");
+    expect(reloaded.status).toBe("Active");
+    expect(reloaded.courseSpecId).toBe(spec.id);
+    await expect(page).toHaveURL(/\/offerings$/);
+    await expect(page.getByRole("status").filter({ hasText: "activated successfully" })).toBeVisible();
+    await expect(groupRow.getByText("Active", { exact: true })).toBeVisible();
   } finally {
     await Promise.allSettled([context.close(), api.dispose(), prisma.$disconnect()]);
   }
