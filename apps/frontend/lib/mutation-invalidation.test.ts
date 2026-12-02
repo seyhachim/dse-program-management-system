@@ -81,6 +81,21 @@ describe("mutation invalidation registry", () => {
     ).toMatchObject({ resources: ["offerings", "courses", "dashboard"] });
   });
 
+  test("maps exact curriculum-bound create, adoption and update writes", () => {
+    for (const [method, path] of [
+      ["POST", "/api/offerings/curriculum-bound"],
+      ["POST", "/api/offerings/curriculum-bound/offering-1/adopt"],
+      ["PATCH", "/api/offerings/curriculum-bound/offering-1"],
+    ] as const) {
+      expect(invalidationForSuccessfulMutation(method, path)).toMatchObject({
+        domain: "offerings",
+        resources: ["offerings", "courses", "dashboard"],
+      });
+    }
+    expect(invalidationForSuccessfulMutation("PATCH", "/api/offerings/curriculum-bound/offering-1/attendance")).toBeNull();
+    expect(invalidationForSuccessfulMutation("POST", "/api/offerings/curriculum-bound/offering-1/unrelated")).toBeNull();
+  });
+
   test("does not broadly invalidate offering reads for attendance writes", () => {
     expect(
       invalidationForSuccessfulMutation(
