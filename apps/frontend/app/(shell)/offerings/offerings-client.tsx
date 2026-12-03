@@ -29,6 +29,7 @@ import { studentsApi } from "@/lib/students";
 import { useMe } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
 import { protectedQueryKey, QUERY_STALE_MS } from "@/lib/query-client";
+import { offeringSaveFeedbackKey, type OfferingSaveFeedback } from "@/lib/offering-save-feedback";
 import { EnrollmentDialog } from "./enrollment-dialog";
 import {
   groupTeachingTeam,
@@ -95,6 +96,12 @@ export function OfferingsClient() {
   const currentUserId = me?.id ?? null;
   const queryScope = { userId: me?.id ?? "pending" };
   const offeringsKey = protectedQueryKey(queryScope, "offerings", "list");
+  const feedbackKey = offeringSaveFeedbackKey(me?.id ?? "pending");
+  const feedback = useQuery<OfferingSaveFeedback | null>({
+    queryKey: feedbackKey,
+    queryFn: async () => null,
+    enabled: false,
+  }).data;
 
   const offeringsQuery = useQuery({
     queryKey: offeringsKey,
@@ -545,6 +552,13 @@ export function OfferingsClient() {
         addLabel={canManage ? "Add Offering" : undefined}
         onAdd={canManage ? () => router.push("/offerings/new") : undefined}
       />
+
+      {feedback && me?.id ? (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-status-live bg-status-live-bg px-4 py-2 text-sm text-status-live">
+          <span>{feedback.message}</span>
+          <button type="button" className="shrink-0 underline" onClick={() => queryClient.setQueryData(feedbackKey, null)}>Dismiss</button>
+        </div>
+      ) : null}
 
       {actionError ? (
         <div

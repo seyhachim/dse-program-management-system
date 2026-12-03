@@ -24,7 +24,7 @@ function describeWeek(item: AttendanceWeek): string {
  * teaching was (or was not) delivered. No class cancellation is inferred here.
  */
 export function AttendanceWeekProgress({
-  overview, selectedWeek, historyReady, disabled, onSelectDate, reconciliationOffering, reconciliationUserId,
+  overview, selectedWeek, historyReady, disabled, onSelectDate, reconciliationOffering, reconciliationUserId, reconciliationSavedDates,
 }: {
   overview: AttendanceWeekOverview;
   selectedWeek: number | null;
@@ -33,8 +33,9 @@ export function AttendanceWeekProgress({
   onSelectDate: (date: string) => void;
   reconciliationOffering?: OfferingView;
   reconciliationUserId?: string;
+  reconciliationSavedDates?: readonly string[];
 }) {
-  const indicators = useReconciliationWeekIndicators(reconciliationOffering, reconciliationUserId, overview, historyReady);
+  const indicators = useReconciliationWeekIndicators(reconciliationOffering, reconciliationUserId, overview, historyReady, reconciliationSavedDates ?? []);
   if (overview.weeks.length === 0) return null;
   const savedWeeks = overview.weeks.filter((item) => item.status === "saved").length;
 

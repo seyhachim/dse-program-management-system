@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -37,6 +38,8 @@ import { coursesApi } from "@/lib/courses";
 import { curriculumBoundOfferingsApi } from "@/lib/curriculum-bound-offerings";
 import { lecturersApi } from "@/lib/lecturers";
 import { offeringsApi } from "@/lib/offerings";
+import { useMe } from "@/lib/auth";
+import { recordConfirmedOfferingSave } from "@/lib/offering-save-feedback";
 import { OfferingFormPage } from "./offering-form-page";
 
 const BACK_HREF = "/offerings";
@@ -82,6 +85,8 @@ function ExistingOfferingAdoption({ offering, versions }: {
   versions: OfferingCurriculumVersionRef[];
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { me } = useMe();
   const [versionId, setVersionId] = useState("");
   const [placement, setPlacement] = useState<OfferingCurriculumPlacementRef | null>(null);
   const [specs, setSpecs] = useState<CourseSpecVersionRef[]>([]);
@@ -137,9 +142,10 @@ function ExistingOfferingAdoption({ offering, versions }: {
     setSaving(true);
     setError(null);
     try {
-      await curriculumBoundOfferingsApi.adopt(offering.id, {
+      const saved = await curriculumBoundOfferingsApi.adopt(offering.id, {
         curriculumCourseId: placement.id, courseSpecId: specId, reason: reason.trim(),
       });
+      if (me?.id) await recordConfirmedOfferingSave(queryClient, me.id, saved, "bound");
       router.push(BACK_HREF);
     } catch (err) {
       setError(message(err, "Could not bind existing Offering"));
@@ -202,6 +208,8 @@ function ExistingOfferingAdoption({ offering, versions }: {
 
 export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: string | null }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { me } = useMe();
   const editing = Boolean(offeringId);
   const [legacyFallback, setLegacyFallback] = useState(false);
   const [adoptionOffering, setAdoptionOffering] = useState<OfferingView | null>(null);
@@ -233,6 +241,7 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
   const [sectionCode, setSectionCode] = useState("A");
   const [capacity, setCapacity] = useState(30);
   const [status, setStatus] = useState<OfferingStatus>("Planned");
+  const [initialStatus, setInitialStatus] = useState<OfferingStatus>("Planned");
   const [meetings, setMeetings] = useState<OfferingMeetingInput[]>([]);
   const [initialDelivery, setInitialDelivery] = useState<{ meetings: OfferingMeetingInput[]; coLecturerIds: string[] } | null>(null);
 
@@ -299,6 +308,7 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
         setSectionCode(offering.sectionCode);
         setCapacity(offering.capacity);
         setStatus(offering.status);
+        setInitialStatus(offering.status);
         const loadedMeetings = offering.meetings.map(({ id: _id, durationHours: _duration, lecturers: _lecturers, building, room, ...meeting }) => ({
           ...meeting,
           building: building ?? "",
@@ -453,7 +463,8 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
           setError(parsed.error.issues[0]?.message ?? "Check the Offering details");
           return;
         }
-        await curriculumBoundOfferingsApi.create(parsed.data);
+        const saved = await curriculumBoundOfferingsApi.create(parsed.data);
+        if (me?.id) await recordConfirmedOfferingSave(queryClient, me.id, saved, "created");
       } else {
         const { courseId: _courseId, term: _term, ...update } = offeringPayload;
         // A status/spec-only edit must not recreate unchanged teaching meetings.
@@ -467,7 +478,9 @@ export function CurriculumBoundOfferingFormPage({ offeringId }: { offeringId: st
           setError(parsed.error.issues[0]?.message ?? "Check the Offering details");
           return;
         }
-        await curriculumBoundOfferingsApi.update(offeringId, parsed.data);
+        const saved = await curriculumBoundOfferingsApi.update(offeringId, parsed.data);
+        if (me?.id) await recordConfirmedOfferingSave(queryClient, me.id, saved,
+          initialStatus === "Planned" && saved.status === "Active" ? "activated" : "updated");
       }
       router.push(BACK_HREF);
     } catch (saveError) {

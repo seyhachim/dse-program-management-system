@@ -23,13 +23,13 @@ function keyFor(userId: string, key: ReconciliationSessionKey) {
   return protectedQueryKey({ userId }, "teaching-session-reconciliation", key.offeringId, key.meetingId, key.date);
 }
 
-export function useReconciliationWeekIndicators(offering: OfferingView | undefined, userId: string | undefined, overview: AttendanceWeekOverview, ready: boolean) {
-  // The existing register is date-level. Only overlay wholly missing weeks, and
-  // never associate a register with an arbitrary meeting. Cap fan-out; unknown
-  // weeks retain their existing register status.
+export function useReconciliationWeekIndicators(offering: OfferingView | undefined, userId: string | undefined, overview: AttendanceWeekOverview, ready: boolean, savedDates: readonly string[]) {
+  // Keep the date-level register authoritative. Explain only dates without a
+  // register, and do not infer a saved register for any individual meeting.
+  // Bound the query fan-out; unverified weeks retain their original status.
   const groups = offering && userId && ready ? overview.weeks
-    .filter((week) => week.status === "missing" && week.saved === 0)
-    .map((week) => ({ week: week.week, keys: week.dates.flatMap((date) => reconciliationKeys(offering, date)) })) : [];
+    .filter((week) => week.status === "missing")
+    .map((week) => ({ week: week.week, keys: week.dates.filter((date) => !savedDates.includes(date)).flatMap((date) => reconciliationKeys(offering, date)) })) : [];
   const requests = groups.flatMap((group) => group.keys).slice(0, 32);
   const results = useQueries({ queries: requests.map((key) => ({
     queryKey: keyFor(userId ?? "pending", key), queryFn: () => reconciliationApi.get(key),

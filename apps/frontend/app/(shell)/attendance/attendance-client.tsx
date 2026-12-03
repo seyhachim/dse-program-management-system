@@ -515,6 +515,7 @@ export function AttendanceClient() {
               overview={weekOverview}
               selectedWeek={teachingWeek}
               historyReady={historyQuery.isSuccess}
+              reconciliationSavedDates={history.map((item) => item.date)}
               reconciliationOffering={selectedOffering}
               reconciliationUserId={me?.id}
               disabled={saving}
