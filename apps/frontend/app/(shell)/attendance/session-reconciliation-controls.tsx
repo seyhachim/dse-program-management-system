@@ -6,6 +6,7 @@ import type { OfferingView, ReconciliationCategory, ReconciliationSessionKey, Se
 import { protectedQueryKey } from "@/lib/query-client";
 import { teachingSessionReconciliationApi as reconciliationApi } from "@/lib/teaching-session-reconciliation";
 import type { AttendanceWeekOverview } from "./attendance-week-progress";
+import { MOBILE_ATTENDANCE_LAYOUT } from "./mobile-attendance-layout";
 import { reconciliationIndicator, reconciliationKeys, type ReconciliationIndicator } from "./session-reconciliation-state";
 
 const categories: Record<ReconciliationCategory, string> = {
@@ -57,7 +58,7 @@ export function SessionReconciliationControls({ offering, date, userId, disabled
   const selected = keys.length === 1 ? keys[0] : keys.find((key) => key.meetingId === meetingId);
   return <>
     <button type="button" disabled={disabled || keys.length === 0} onClick={() => setOpen(true)}
-      className="min-h-10 rounded-md border border-border px-3 text-sm font-medium hover:bg-muted disabled:opacity-50">Reconcile Session</button>
+      className={`${MOBILE_ATTENDANCE_LAYOUT.secondaryAction} w-full shrink-0 md:w-auto`}>Reconcile Session</button>
     {open ? <dialog ref={dialog} onCancel={(event) => event.preventDefault()} aria-labelledby="reconcile-title"
       className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-5 text-foreground shadow-xl backdrop:bg-black/60">
       <h2 id="reconcile-title" className="font-semibold">Reconcile Teaching Session</h2>

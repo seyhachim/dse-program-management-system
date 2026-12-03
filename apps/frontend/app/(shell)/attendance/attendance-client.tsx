@@ -461,11 +461,9 @@ export function AttendanceClient() {
         <div className={MOBILE_ATTENDANCE_LAYOUT.content}>
           <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <div className={MOBILE_ATTENDANCE_LAYOUT.contextHeader}>
-              <p className="min-w-0 text-sm font-medium leading-6 text-foreground">{sessionContext}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedOffering && me?.id ? <SessionReconciliationControls key={attendanceContext} offering={selectedOffering} date={date} userId={me.id} disabled={saving || rollCallOpen} /> : null}
-                <button type="button" onClick={startRollCall} disabled={records.length === 0 || loading || saving} className={`${MOBILE_ATTENDANCE_LAYOUT.primaryAction} shrink-0`}><Play className="h-4 w-4" />Start Roll Call</button>
-              </div>
+              <p className="min-w-0 flex-1 break-words text-sm font-medium leading-6 text-foreground">{sessionContext}</p>
+              {selectedOffering && me?.id ? <SessionReconciliationControls key={attendanceContext} offering={selectedOffering} date={date} userId={me.id} disabled={saving || rollCallOpen} /> : null}
+              <button type="button" onClick={startRollCall} disabled={records.length === 0 || loading || saving} className={`${MOBILE_ATTENDANCE_LAYOUT.primaryAction} shrink-0`}><Play className="h-4 w-4" />Start Roll Call</button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_160px_210px_minmax(0,1fr)] lg:gap-4">
               <div className="space-y-2 sm:col-span-2 lg:col-span-1">

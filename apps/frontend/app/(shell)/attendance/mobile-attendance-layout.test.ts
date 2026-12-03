@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { MOBILE_ATTENDANCE_LAYOUT } from "./mobile-attendance-layout";
 
@@ -33,4 +34,15 @@ describe("mobile Attendance layout", () => {
     expect(MOBILE_ATTENDANCE_LAYOUT.main).toContain("sm:p-4");
     expect(MOBILE_ATTENDANCE_LAYOUT.main).toContain("xl:p-5");
   });
+});
+
+
+test("reconciliation and roll call share the responsive context header", () => {
+  const client = readFileSync(new URL("./attendance-client.tsx", import.meta.url), "utf8");
+  const controls = readFileSync(new URL("./session-reconciliation-controls.tsx", import.meta.url), "utf8");
+  const header = client.slice(client.indexOf("<div className={MOBILE_ATTENDANCE_LAYOUT.contextHeader}>"), client.indexOf("<div className=\"grid gap-3 sm:grid-cols-2"));
+  expect(header).toContain("<SessionReconciliationControls");
+  expect(header).toContain("onClick={startRollCall}");
+  expect(header.match(/<div\b/g)?.length).toBe(1);
+  expect(controls).toContain("MOBILE_ATTENDANCE_LAYOUT.secondaryAction} w-full shrink-0 md:w-auto");
 });
