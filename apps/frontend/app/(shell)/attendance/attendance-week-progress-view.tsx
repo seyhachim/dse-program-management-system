@@ -1,4 +1,6 @@
 import type { AttendanceWeek, AttendanceWeekOverview } from "./attendance-week-progress";
+import type { OfferingView } from "@dse-pms/shared-types";
+import { useReconciliationWeekIndicators } from "./session-reconciliation-controls";
 
 const TONES: Record<AttendanceWeek["status"], string> = {
   saved: "bg-emerald-600 text-white hover:bg-emerald-700",
@@ -22,14 +24,18 @@ function describeWeek(item: AttendanceWeek): string {
  * teaching was (or was not) delivered. No class cancellation is inferred here.
  */
 export function AttendanceWeekProgress({
-  overview, selectedWeek, historyReady, disabled, onSelectDate,
+  overview, selectedWeek, historyReady, disabled, onSelectDate, reconciliationOffering, reconciliationUserId, reconciliationSavedDates,
 }: {
   overview: AttendanceWeekOverview;
   selectedWeek: number | null;
   historyReady: boolean;
   disabled: boolean;
   onSelectDate: (date: string) => void;
+  reconciliationOffering?: OfferingView;
+  reconciliationUserId?: string;
+  reconciliationSavedDates?: readonly string[];
 }) {
+  const indicators = useReconciliationWeekIndicators(reconciliationOffering, reconciliationUserId, overview, historyReady, reconciliationSavedDates ?? []);
   if (overview.weeks.length === 0) return null;
   const savedWeeks = overview.weeks.filter((item) => item.status === "saved").length;
 
@@ -45,17 +51,19 @@ export function AttendanceWeekProgress({
         {overview.weeks.map((item) => {
           // History must be loaded successfully before claiming a missing or saved record.
           const tone = historyReady ? TONES[item.status] : TONES.future;
+          const indicator = indicators.get(item.week);
+          const description = (historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`) + (indicator ? `; ${indicator === "explained" ? "Reported explanation — no attendance inferred" : "Explanation requires attention"}` : "");
           const selectable = item.week <= overview.currentWeek && Boolean(item.targetDate);
           return (
             <button
               key={item.week}
               type="button"
-              title={historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`}
-              aria-label={historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`}
+              title={description}
+              aria-label={description}
               aria-current={selectedWeek === item.week ? "date" : undefined}
               onClick={() => { if (item.targetDate) onSelectDate(item.targetDate); }}
               disabled={disabled || !selectable}
-              className={`flex h-9 min-w-0 items-center justify-center rounded text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default ${tone} ${selectedWeek === item.week ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
+              className={`flex h-9 min-w-0 items-center justify-center rounded text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default ${indicator === "explained" ? "bg-violet-600 text-white hover:bg-violet-700" : indicator === "attention" ? "bg-amber-500 text-black hover:bg-amber-600" : tone} ${selectedWeek === item.week ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
             >
               {item.week}
             </button>
@@ -66,6 +74,8 @@ export function AttendanceWeekProgress({
         <Legend color="bg-emerald-600" label="Saved" />
         <Legend color="bg-red-600" label="Past date missing attendance" />
         <Legend color="bg-amber-400" label="Current / awaiting class" />
+        <Legend color="bg-violet-600" label="Explanation recorded (not attendance)" />
+        <Legend color="bg-amber-500" label="Explanation needs review / correction" />
         <Legend color="bg-muted border border-border" label="Future / no scheduled class" />
       </div>
       <p className="mt-1 text-[11px] text-muted-foreground">Based on saved attendance registers, not proof that a class was held or cancelled.</p>

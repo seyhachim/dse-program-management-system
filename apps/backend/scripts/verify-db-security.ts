@@ -187,6 +187,7 @@ const EXPECTED_ATTENDANCE_TABLES = [
   "TeachingSessionDelivery",
   "TeachingSessionDeliveryLecturer",
   "TeachingSessionDeliveryAuditEvent",
+  "TeachingSessionReconciliationEvent",
   "TeachingLeaveRequest",
   "TeachingLeaveRequestOccurrence",
   "TeachingLeaveAuditEvent",

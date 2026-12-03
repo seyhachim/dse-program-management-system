@@ -17,6 +17,7 @@ import { offeringsScheduledOnDate } from "./attendance-schedule";
 import { attendanceWeekOverview, selectableAttendanceWeeks } from "./attendance-week-progress";
 import { AttendanceWeekProgress } from "./attendance-week-progress-view";
 import { AttendanceSummary } from "./attendance-summary";
+import { SessionReconciliationControls } from "./session-reconciliation-controls";
 import { MOBILE_ATTENDANCE_LAYOUT } from "./mobile-attendance-layout";
 import { RollCallDialog } from "./roll-call-dialog";
 import {
@@ -460,7 +461,8 @@ export function AttendanceClient() {
         <div className={MOBILE_ATTENDANCE_LAYOUT.content}>
           <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
             <div className={MOBILE_ATTENDANCE_LAYOUT.contextHeader}>
-              <p className="min-w-0 text-sm font-medium leading-6 text-foreground">{sessionContext}</p>
+              <p className="min-w-0 flex-1 break-words text-sm font-medium leading-6 text-foreground">{sessionContext}</p>
+              {selectedOffering && me?.id ? <SessionReconciliationControls key={attendanceContext} offering={selectedOffering} date={date} userId={me.id} disabled={saving || rollCallOpen} /> : null}
               <button type="button" onClick={startRollCall} disabled={records.length === 0 || loading || saving} className={`${MOBILE_ATTENDANCE_LAYOUT.primaryAction} shrink-0`}><Play className="h-4 w-4" />Start Roll Call</button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_160px_210px_minmax(0,1fr)] lg:gap-4">
@@ -511,6 +513,9 @@ export function AttendanceClient() {
               overview={weekOverview}
               selectedWeek={teachingWeek}
               historyReady={historyQuery.isSuccess}
+              reconciliationSavedDates={history.map((item) => item.date)}
+              reconciliationOffering={selectedOffering}
+              reconciliationUserId={me?.id}
               disabled={saving}
               onSelectDate={selectAttendanceWeek}
             />

@@ -236,6 +236,11 @@ jobs:
         env:
           CLASS_DELIVERY_DB_TESTS: "1"
 
+      - name: Verify lecturer session reconciliation on isolated PostgreSQL
+        run: bun test apps/backend/src/plugins/offerings/teaching-session-reconciliation-db.test.ts
+        env:
+          SESSION_RECONCILIATION_DB_TESTS: "1"
+
       - name: Verify unassigned teaching request integrity
         run: bun test apps/backend/src/plugins/offerings/unassigned-teaching-request-db.test.ts
         env:
