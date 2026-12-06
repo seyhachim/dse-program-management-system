@@ -34,8 +34,8 @@ describeDb("UC-R2A closure database foundation", () => {
     }, include: { meetings: true } });
     const occurrence = crypto.randomUUID();
     await prisma.$executeRaw`INSERT INTO "pms_attendance"."TeachingSessionOccurrence"
-      (id,"offeringId","offeringMeetingId","sessionDate","scheduledDayOfWeek","scheduledStartTime","scheduledEndTime")
-      VALUES (${occurrence},${offering.id},${offering.meetings[0]!.id},${day}::date,${weekday},'09:00','11:00')`;
+      (id,"offeringId","offeringMeetingId","sessionDate","scheduledDayOfWeek","scheduledStartTime","scheduledEndTime","scheduledActivityType")
+      VALUES (${occurrence},${offering.id},${offering.meetings[0]!.id},${day}::date,${weekday},'09:00','11:00','Lecture')`;
     const start = new Date(day + "T10:00:00+07:00");
     const end = new Date(day + "T12:00:00+07:00");
     async function insert(id: string, revision: number, previous: number | null, academicYear: string,
@@ -66,6 +66,15 @@ describeDb("UC-R2A closure database foundation", () => {
     const wrongYear = crypto.randomUUID();
     await insert(wrongYear, 1, null, otherYear.id, "APPROVED", evidence);
     await expect(link(wrongYear, 1, 60)).rejects.toThrow("outside academic year");
+    const otherProgramme = await prisma.programme.create({ data: {
+      id: crypto.randomUUID(), code: `UC-${crypto.randomUUID()}`, name: "Synthetic other programme",
+    } });
+    const foreignYear = await prisma.academicYear.create({ data: {
+      programmeId: otherProgramme.id, label: "2040-2041", startYear: 2040, endYear: 2041,
+    } });
+    const wrongProgramme = crypto.randomUUID();
+    await insert(wrongProgramme, 1, null, foreignYear.id, "APPROVED", evidence);
+    await expect(link(wrongProgramme, 1, 60)).rejects.toThrow("outside academic year");
     const wrongStudyYear = crypto.randomUUID();
     await insert(wrongStudyYear, 1, null, year.id, "APPROVED", evidence, start, end, [4]);
     await expect(link(wrongStudyYear, 1, 60)).rejects.toThrow("outside academic year");
