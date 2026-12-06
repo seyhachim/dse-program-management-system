@@ -20,7 +20,7 @@ describeDb("UC-R2A closure database foundation", () => {
     });
     const calendar = await prisma.academicCalendar.create({ data: {
       academicYearId: year.id, seriesKey: crypto.randomUUID(), createdById: actor.id,
-      sourceTitle: "Synthetic calendar", studyYears: { create: [{ studyYear: 3 }] },
+      sourceTitle: "Synthetic calendar", sourceNote: "Synthetic CI fixture; no real institutional evidence", studyYears: { create: [{ studyYear: 3 }] },
       periods: { create: [{ semester: "First", teachingStart: new Date("2040-09-01"), teachingEnd: new Date("2040-09-30") }] },
     }, include: { periods: true } });
     await prisma.academicCalendar.update({ where: { id: calendar.id }, data: { status: "Published", publishedById: reviewer.id, publishedAt: new Date() } });
@@ -55,6 +55,8 @@ describeDb("UC-R2A closure database foundation", () => {
     const evidence = "synthetic://notice";
     await expect(insert(id, 1, null, year.id, "DRAFT", null, end, start)).rejects.toThrow();
     await expect(insert(id, 1, null, year.id, "APPROVED", null)).rejects.toThrow();
+    await expect(insert(id, 1, null, year.id, "APPROVED", "   ")).rejects.toThrow();
+    await expect(insert(id, 1, null, year.id, "DRAFT", null, start, end, [5])).rejects.toThrow();
     await insert(id, 1, null, year.id, "DRAFT", null);
     await expect(link(id, 1, 60)).rejects.toThrow("approved revision");
     await expect(insert(id, 3, 2, year.id, "APPROVED", evidence)).rejects.toThrow();

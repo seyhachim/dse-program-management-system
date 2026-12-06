@@ -62,6 +62,12 @@ jobs:
       - name: Validate Prisma schema
         run: bunx prisma validate --schema apps/backend/prisma/schema.prisma
 
+      - name: Inventory closure activation consumers
+        run: |
+          git grep -n -I -E 'ClassSessionStatus|classSessionStatus|HOLIDAY_REPORTED|approvedLeaveRequestId|[Hh]oliday|schedule[Ii]mpact|[Ww]eekly[Tt]eaching' -- apps/backend/src apps/frontend packages/shared-types > "$RUNNER_TEMP/closure-consumers.txt"
+          wc -l "$RUNNER_TEMP/closure-consumers.txt"
+          cat "$RUNNER_TEMP/closure-consumers.txt"
+
       - name: Apply migrations
         run: bun run db:migrate:deploy
 

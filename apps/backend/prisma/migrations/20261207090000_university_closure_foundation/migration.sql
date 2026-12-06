@@ -13,7 +13,7 @@ CREATE TABLE "pms_attendance"."UniversityClosure" (
   "timezone" TEXT NOT NULL DEFAULT 'Asia/Phnom_Penh' CHECK ("timezone" = 'Asia/Phnom_Penh'),
   -- Empty array = programme-wide; otherwise explicit study years.
   "studyYears" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[]
-    CHECK ("studyYears" <@ ARRAY[1,2,3,4,5,6] AND array_position("studyYears", NULL) IS NULL),
+    CHECK ("studyYears" <@ ARRAY[1,2,3,4] AND array_position("studyYears", NULL) IS NULL),
   "evidenceRef" TEXT CHECK ("evidenceRef" IS NULL OR char_length(btrim("evidenceRef")) BETWEEN 1 AND 2000),
   "status" TEXT NOT NULL CHECK ("status" IN ('DRAFT','SUBMITTED','APPROVED','REJECTED','REVOKED')),
   "createdById" TEXT NOT NULL REFERENCES "public"."User"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
