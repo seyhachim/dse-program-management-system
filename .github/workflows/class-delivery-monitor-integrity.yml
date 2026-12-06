@@ -42,6 +42,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/dse_class_delivery?schema=public
       TEACHING_SESSION_DELIVERY_DB_TESTS: "1"
+      UNIVERSITY_CLOSURE_DB_TESTS: "1"
 
     steps:
       - name: Checkout
@@ -69,6 +70,9 @@ jobs:
 
       - name: Verify monitor and sub-class-monitor delivery database integrity
         run: bun test apps/backend/src/plugins/offerings/teaching-session-delivery-db.test.ts apps/backend/src/plugins/offerings/teaching-session-delivery-submonitor-db.test.ts apps/backend/src/plugins/offerings/monitor-session-record-db.test.ts
+
+      - name: Verify university closure database integrity
+        run: bun test apps/backend/src/plugins/offerings/university-closure-db.test.ts
 
       - name: Verify database security inventory and grants
         run: bun run --cwd apps/backend db:security:verify
