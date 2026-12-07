@@ -39,14 +39,16 @@ export function AttendanceWeekProgress({
   if (overview.weeks.length === 0) return null;
   const savedWeeks = overview.weeks.filter((item) => item.status === "saved").length;
   const explainedWeeks = overview.weeks.filter((item) => indicators.get(item.week) === "explained").length;
-  const unresolvedWeeks = overview.weeks.filter((item) => item.status === "missing" && indicators.get(item.week) !== "explained").length;
+  const pendingWeeks = overview.weeks.filter((item) => indicators.get(item.week) === "pending").length;
+  const unavailableWeeks = overview.weeks.filter((item) => indicators.get(item.week) === "unavailable").length;
+  const unresolvedWeeks = overview.weeks.filter((item) => item.status === "missing" && !["explained","pending","unavailable"].includes(indicators.get(item.week) ?? "")).length;
 
   return (
     <section aria-label="Semester attendance overview" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">Semester attendance · 16 weeks</h2>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {historyReady ? `${savedWeeks} / 16 weeks recorded · ${explainedWeeks} explained · ${unresolvedWeeks} missing / needs review` : "Loading saved attendance…"}
+          {historyReady ? `${savedWeeks} / 16 weeks recorded · ${explainedWeeks} explained · ${unresolvedWeeks} missing / needs review${pendingWeeks ? ` · ${pendingWeeks} checking` : ""}${unavailableWeeks ? ` · ${unavailableWeeks} unavailable` : ""}` : "Loading saved attendance…"}
         </span>
       </div>
       <div role="group" aria-label="16-week attendance record progress" className="grid grid-cols-8 gap-1.5 sm:grid-cols-16">
@@ -54,7 +56,7 @@ export function AttendanceWeekProgress({
           // History must be loaded successfully before claiming a missing or saved record.
           const tone = historyReady ? TONES[item.status] : TONES.future;
           const indicator = indicators.get(item.week);
-          const description = (historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`) + (indicator ? `; ${indicator === "explained" ? "Explanation recorded — no attendance inferred" : "Explanation requires attention"}` : "");
+          const description = indicator === "pending" ? `Week ${item.week}: Checking explanations` : indicator === "unavailable" ? `Week ${item.week}: Explanation status unavailable` : (historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`) + (indicator ? `; ${indicator === "explained" ? "Explanation recorded — no attendance inferred" : "Explanation requires attention"}` : "");
           const selectable = item.week <= overview.currentWeek && Boolean(item.targetDate);
           return (
             <button
@@ -65,7 +67,7 @@ export function AttendanceWeekProgress({
               aria-current={selectedWeek === item.week ? "date" : undefined}
               onClick={() => { if (item.targetDate) onSelectDate(item.targetDate); }}
               disabled={disabled || !selectable}
-              className={`flex h-9 min-w-0 items-center justify-center rounded text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default ${indicator === "explained" ? "bg-violet-600 text-white hover:bg-violet-700" : indicator === "attention" ? "bg-amber-500 text-black hover:bg-amber-600" : tone} ${selectedWeek === item.week ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
+              className={`flex h-9 min-w-0 items-center justify-center rounded text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default ${indicator === "explained" ? "bg-violet-600 text-white hover:bg-violet-700" : indicator === "attention" ? "bg-amber-500 text-black hover:bg-amber-600" : indicator === "pending" || indicator === "unavailable" ? TONES.future : tone} ${selectedWeek === item.week ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
             >
               {item.week}
             </button>
@@ -78,7 +80,7 @@ export function AttendanceWeekProgress({
         <Legend color="bg-amber-400" label="Current / awaiting class" />
         <Legend color="bg-violet-600" label="Explanation recorded (not attendance)" />
         <Legend color="bg-amber-500" label="Explanation needs review / correction" />
-        <Legend color="bg-muted border border-border" label="Future / no scheduled class" />
+        <Legend color="bg-muted border border-border" label="Future / no scheduled class / checking evidence" />
       </div>
       <p className="mt-1 text-[11px] text-muted-foreground">Based on saved attendance registers, not proof that a class was held or cancelled.</p>
     </section>
