@@ -93,3 +93,28 @@ export type ReconciliationSnapshot = z.infer<typeof ReconciliationSnapshotSchema
 export type ReconciliationEventView = z.infer<typeof ReconciliationEventViewSchema>;
 export type SessionReconciliationView = z.infer<typeof SessionReconciliationViewSchema>;
 export type SessionReconciliationMutationResult = z.infer<typeof SessionReconciliationMutationResultSchema>;
+
+/** Read-only, bounded overview; detailed reason text is fetched on demand. */
+export const ReconciliationOverviewRequestSchema = z.object({
+  sessions: z.array(ReconciliationSessionKeySchema).min(1).max(32),
+}).strict();
+export const ReconciliationOverviewItemSchema = z.object({
+  key: ReconciliationSessionKeySchema,
+  indicator: z.enum(["explained", "attention"]).nullable(),
+});
+export type ReconciliationOverviewItem = z.infer<typeof ReconciliationOverviewItemSchema>;
+
+export function reconciliationSessionIndicator(
+  evidence: ReconciliationEvidence,
+  currentState: ReconciliationState | null,
+  evidenceChanged: boolean,
+  historicalStatusReason: string | null | undefined,
+): ReconciliationOverviewItem["indicator"] {
+  if (currentState) return evidence.register === "MISSING" && !evidenceChanged &&
+    (currentState === "EXPLAINED" || currentState === "REVIEWED") ? "explained" : "attention";
+  if (historicalStatusReason == null) return null;
+  return evidence.register === "MISSING" && !evidence.legacyStatusPresent &&
+    evidence.classOccurred !== true && historicalStatusReason.trim() !== "" &&
+    (evidence.officialStatus === "Holiday" || evidence.officialStatus === "Cancelled" || evidence.officialStatus === "Rescheduled")
+    ? "explained" : "attention";
+}
