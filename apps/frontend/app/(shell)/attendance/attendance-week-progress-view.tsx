@@ -38,13 +38,15 @@ export function AttendanceWeekProgress({
   const indicators = useReconciliationWeekIndicators(reconciliationOffering, reconciliationUserId, overview, historyReady, reconciliationSavedDates ?? []);
   if (overview.weeks.length === 0) return null;
   const savedWeeks = overview.weeks.filter((item) => item.status === "saved").length;
+  const explainedWeeks = overview.weeks.filter((item) => indicators.get(item.week) === "explained").length;
+  const unresolvedWeeks = overview.weeks.filter((item) => item.status === "missing" && indicators.get(item.week) !== "explained").length;
 
   return (
     <section aria-label="Semester attendance overview" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">Semester attendance · 16 weeks</h2>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {historyReady ? `${savedWeeks} / 16 weeks recorded` : "Loading saved attendance…"}
+          {historyReady ? `${savedWeeks} / 16 weeks recorded · ${explainedWeeks} explained · ${unresolvedWeeks} missing / needs review` : "Loading saved attendance…"}
         </span>
       </div>
       <div role="group" aria-label="16-week attendance record progress" className="grid grid-cols-8 gap-1.5 sm:grid-cols-16">
@@ -52,7 +54,7 @@ export function AttendanceWeekProgress({
           // History must be loaded successfully before claiming a missing or saved record.
           const tone = historyReady ? TONES[item.status] : TONES.future;
           const indicator = indicators.get(item.week);
-          const description = (historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`) + (indicator ? `; ${indicator === "explained" ? "Reported explanation — no attendance inferred" : "Explanation requires attention"}` : "");
+          const description = (historyReady ? describeWeek(item) : `Week ${item.week}: Loading attendance history`) + (indicator ? `; ${indicator === "explained" ? "Explanation recorded — no attendance inferred" : "Explanation requires attention"}` : "");
           const selectable = item.week <= overview.currentWeek && Boolean(item.targetDate);
           return (
             <button
