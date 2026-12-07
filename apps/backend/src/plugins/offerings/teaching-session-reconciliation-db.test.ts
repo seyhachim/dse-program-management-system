@@ -171,6 +171,35 @@ describeDb("lecturer session reconciliation (isolated PostgreSQL)", () => {
     await expect(service.submit(lecturer,{ ...key,date:"2020-10-06" },report)).rejects.toBeInstanceOf(ReconciliationValidationError);
   });
 
+  test("historical linked reasons are readable without creating reconciliation events", async () => {
+    for (const status of ["Holiday", "Cancelled"] as const) {
+      const { lecturer, key, manager } = await fixture();
+      const occurrence = await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date);
+      await classDeliveryService.saveClassSessionStatusForOccurrence(occurrence.id,status,"Existing historical reason",manager.id);
+      const before = await classDeliveryService.getClassSessionStatusForOccurrence(occurrence.id);
+      const result = await service.get(lecturer,key);
+      expect(result.evidence.officialStatus).toBe(status);
+      expect(result.evidence.register).toBe("MISSING");
+      expect(result.current).toBeNull();
+      expect(result.historicalStatusReason).toBe("Existing historical reason");
+      expect(await service.history(lecturer,key)).toEqual([]);
+      expect(await classDeliveryService.getClassSessionStatusForOccurrence(occurrence.id)).toEqual(before);
+      const rows = await prisma.$queryRaw<Array<{count: bigint}>>`SELECT count(*) FROM "pms_attendance"."AttendanceSession" WHERE "offeringId"=${key.offeringId}`;
+      expect(rows[0]?.count).toBe(0n);
+      await service.submit(lecturer,key,report);
+      expect((await service.get(lecturer,key)).historicalStatusReason).toBeNull();
+    }
+  });
+
+  test("unlinked date-only reasons are not attributed to an exact meeting", async () => {
+    const { lecturer,key,manager } = await fixture();
+    await classDeliveryService.saveClassSessionStatus(key.offeringId,key.date,"Cancelled","Unlinked reason",manager.id);
+    const result = await service.get(lecturer,key);
+    expect(result.evidence.legacyStatusPresent).toBe(true);
+    expect(result.historicalStatusReason).toBeNull();
+    expect(result.current).toBeNull();
+  });
+
   test("saved historical register and official status remain unchanged", async () => {
     const { lecturer,key,manager } = await fixture();
     const occurrence = await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date);

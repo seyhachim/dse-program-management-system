@@ -117,7 +117,12 @@ function ExplanationForm({ view, sessionKey, userId, onClose }: { view: SessionR
     } finally { setSaving(false); }
   }
   return <form onSubmit={(event) => { void submit(event); }} className="mt-4 space-y-3">
-    <p className="text-sm">{view.scheduledStartTime} – {view.scheduledEndTime} · Register: {view.evidence.register} · {view.current?.newSnapshot.state.replaceAll("_", " ") ?? "UNRESOLVED"}</p>
+    <p className="text-sm">{view.scheduledStartTime} – {view.scheduledEndTime} · Register: {view.evidence.register} · {view.current?.newSnapshot.state.replaceAll("_", " ") ?? (view.historicalStatusReason != null ? "HISTORICAL STATUS" : "UNRESOLVED")}</p>
+    {!view.current && view.historicalStatusReason != null ? <div className="rounded-md border border-border p-3 text-sm">
+      <p className="font-medium">Previously recorded status: {view.evidence.officialStatus}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words">{view.historicalStatusReason.trim() || "No reason recorded."}</p>
+      <p className="mt-1 text-xs text-muted-foreground">Historical status (read-only). Not a new reconciliation report or student attendance record.</p>
+    </div> : null}
     {view.evidenceChanged ? <p role="status" className="text-sm text-muted-foreground">Official evidence has changed since this explanation.</p> : null}
     <label className="block text-sm font-medium">What happened?
       <select value={category} onChange={(event) => setCategory(event.target.value as ReconciliationCategory)} disabled={!view.canSubmit || saving}

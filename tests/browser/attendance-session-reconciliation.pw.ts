@@ -76,7 +76,7 @@ for (const scenario of scenarios) {
         await expect(explanation.getByText("Explanation saved. No student attendance was changed.")).toBeVisible();
         await expect(explanation.getByText(/Register: MISSING · EXPLAINED/)).toBeVisible();
         await explanation.getByRole("button", { name: "Close" }).click();
-        await expect(week.getByRole("button", { name: /Week 1:.*Reported explanation/ })).toBeVisible();
+        await expect(week.getByRole("button", { name: /Week 1:.*Explanation recorded/ })).toBeVisible();
         await expect(page.getByText("0 / 16 weeks recorded")).toBeVisible();
       };
       await save(0);

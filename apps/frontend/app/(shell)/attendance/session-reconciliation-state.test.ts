@@ -5,7 +5,29 @@ import { reconciliationIndicator, reconciliationKeys } from "./session-reconcili
 function view(state: string, register = "MISSING", evidenceChanged = false): SessionReconciliationView {
   return { evidence: { register }, evidenceChanged, current: { newSnapshot: { state } } } as SessionReconciliationView;
 }
+function historical(status: string, reason: string | null = "Existing reason", evidence: Partial<SessionReconciliationView["evidence"]> = {}): SessionReconciliationView {
+  return { current: null, historicalStatusReason: reason, evidenceChanged: false,
+    evidence: { register: "MISSING", officialStatus: status, legacyStatusPresent: false, classOccurred: null, ...evidence } } as SessionReconciliationView;
+}
 describe("session reconciliation is not attendance", () => {
+  test("occurrence-linked historical reasons explain missed registers without fabricated events", () => {
+    for (const status of ["Holiday", "Cancelled", "Rescheduled"]) {
+      expect(reconciliationIndicator([historical(status)])).toBe("explained");
+    }
+    expect(reconciliationIndicator([historical("Holiday"), view("REVIEWED")])).toBe("explained");
+    expect(reconciliationIndicator([historical("Holiday"), undefined])).toBeUndefined();
+    expect(reconciliationIndicator([historical("Holiday"), historical("Cancelled", null)])).toBeUndefined();
+  });
+  test("historical ambiguity, conflicts and missing reasons never become explained", () => {
+    expect(reconciliationIndicator([historical("Holiday", " ")])).toBe("attention");
+    expect(reconciliationIndicator([historical("Other")])).toBe("attention");
+    expect(reconciliationIndicator([historical("Scheduled")])).toBe("attention");
+    expect(reconciliationIndicator([historical("Holiday", "Reason", { register: "SAVED" })])).toBe("attention");
+    expect(reconciliationIndicator([historical("Holiday", "Reason", { register: "AMBIGUOUS" })])).toBe("attention");
+    expect(reconciliationIndicator([historical("Cancelled", "Reason", { classOccurred: true })])).toBe("attention");
+    expect(reconciliationIndicator([historical("Cancelled", "Reason", { legacyStatusPresent: true })])).toBe("attention");
+    expect(reconciliationIndicator([{ ...historical("Holiday"), ...view("DISPUTED") }])).toBe("attention");
+  });
   test("DSS301-like single meeting resolves only the exact weekday", () => {
     const offering = { id: "dss", meetings: [{ id: "thu", dayOfWeek: "Thursday" }] } as OfferingView;
     expect(reconciliationKeys(offering, "2026-11-26")).toEqual([{ offeringId: "dss", meetingId: "thu", date: "2026-11-26" }]);

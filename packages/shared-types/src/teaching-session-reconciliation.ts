@@ -71,6 +71,8 @@ export const SessionReconciliationViewSchema = z.object({
   scheduledEndTime: z.string(),
   evidence: ReconciliationEvidenceSchema,
   current: ReconciliationEventViewSchema.nullable(),
+  // Read-only original status reason, not a reconciliation event or approval.
+  historicalStatusReason: z.string().nullable().optional(),
   evidenceChanged: z.boolean(),
   canSubmit: z.boolean(),
   canReview: z.boolean(),
