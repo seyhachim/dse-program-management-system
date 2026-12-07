@@ -4,7 +4,8 @@ import {
   ReconciliationEventViewSchema, ReconciliationSessionKeySchema,
   ReconciliationSnapshotSchema, SubmitSessionReconciliationSchema,
   ReviewSessionReconciliationSchema, ReconciliationEvidenceSchema,
-  TeachingSessionOccurrenceViewSchema,
+  TeachingSessionOccurrenceViewSchema, ReconciliationOverviewRequestSchema, reconciliationSessionIndicator,
+  type ReconciliationOverviewItem,
   type ReconciliationAction, type ReconciliationCategory, type ReconciliationEvidence,
   type ReconciliationEventView, type ReconciliationSessionKey, type ReconciliationSnapshot,
   type ReconciliationState, type ReviewSessionReconciliation, type SessionReconciliationView,
@@ -60,14 +61,14 @@ function parseKey(input: ReconciliationSessionKey): ReconciliationSessionKey {
   return parsed.data;
 }
 
-async function access(tx: Tx, user: AuthUser, key: ReconciliationSessionKey, write: boolean) {
+async function offeringAccess(tx: Tx, user: AuthUser, offeringId: string, write: boolean) {
   const [offering] = await tx.$queryRaw<OfferingRow[]>`
     SELECT c."programmeId", o."status"::text AS status, o."startDate", o."endDate",
            p."teachingStart", p."teachingEnd", cal."status"::text AS "calendarStatus"
     FROM "Offering" o JOIN "Course" c ON c.id=o."courseId"
     LEFT JOIN "AcademicCalendarPeriod" p ON p.id=o."academicCalendarPeriodId"
     LEFT JOIN "AcademicCalendar" cal ON cal.id=p."calendarId"
-    WHERE o.id=${key.offeringId}
+    WHERE o.id=${offeringId}
     ${write ? Prisma.sql`FOR SHARE OF o,c` : Prisma.empty}
   `;
   if (!offering) throw new ReconciliationNotFoundError("Offering not found");
@@ -89,7 +90,11 @@ async function access(tx: Tx, user: AuthUser, key: ReconciliationSessionKey, wri
   const lecturer = hasAnyRoleInProgramme(user, ["lecturer"], offering.programmeId)
     && grants.some((g) => g.slug === "lecturer");
   if (!manager && !lecturer) throw new ReconciliationAuthorizationError("Staff session access required");
+  return { offering, manager, lecturer };
+}
 
+async function access(tx: Tx, user: AuthUser, key: ReconciliationSessionKey, write: boolean) {
+  const { offering, manager, lecturer } = await offeringAccess(tx,user,key.offeringId,write);
   const [meeting] = await tx.$queryRaw<MeetingRow[]>`
     SELECT m."dayOfWeek",m."startTime",m."endTime",m.room,m."activityType"
     FROM "OfferingMeeting" m WHERE m.id=${key.meetingId} AND m."offeringId"=${key.offeringId}
@@ -231,6 +236,94 @@ async function append(
 }
 
 export const teachingSessionReconciliationService = {
+
+  /** One authorized, set-based read per offering; no private reason text in the response. */
+  async overview(user: AuthUser, offeringId: string, inputs: ReconciliationSessionKey[]): Promise<ReconciliationOverviewItem[]> {
+    const parsed = ReconciliationOverviewRequestSchema.safeParse({ sessions: inputs });
+    if (!parsed.success || parsed.data.sessions.some((key) => key.offeringId !== offeringId)) {
+      throw new ReconciliationValidationError("Invalid reconciliation overview");
+    }
+    const keys = parsed.data.sessions;
+    if (new Set(keys.map((key) => JSON.stringify([key.meetingId,key.date]))).size !== keys.length) {
+      throw new ReconciliationValidationError("Duplicate exact teaching session");
+    }
+    return prisma.$transaction(async (tx) => {
+      const { offering, manager, lecturer } = await offeringAccess(tx,user,offeringId,false);
+      const requested = keys.map((key) => ({ meetingId:key.meetingId,date:key.date,
+        weekday:WEEKDAYS[new Date(key.date+"T00:00:00Z").getUTCDay()] }));
+      const rows = await tx.$queryRaw<Array<{
+        meetingId:string; date:string; weekday:string; meetingDay:string | null;
+        occurrenceId:string | null; startTime:string | null; endTime:string | null;
+        candidates:bigint; registerSaved:boolean; officialStatus:string | null;
+        legacyStatusPresent:boolean; classOccurred:boolean | null; deliveryRevision:number | null;
+        approvedLeave:boolean; snapshot:unknown; historicalReason:string | null;
+      }>>`
+        WITH requested AS (
+          SELECT * FROM jsonb_to_recordset(${JSON.stringify(requested)}::jsonb)
+            AS r("meetingId" text, date text, weekday text)
+        )
+        SELECT r."meetingId",r.date,r.weekday,m."dayOfWeek" AS "meetingDay",
+          o.id AS "occurrenceId",COALESCE(o."scheduledStartTime",m."startTime") AS "startTime",
+          COALESCE(o."scheduledEndTime",m."endTime") AS "endTime",
+          (SELECT count(*) FROM (
+            SELECT id FROM "OfferingMeeting" WHERE "offeringId"=${offeringId} AND "dayOfWeek"=r.weekday
+            UNION SELECT "offeringMeetingId" FROM "pms_attendance"."TeachingSessionOccurrence"
+              WHERE "offeringId"=${offeringId} AND "sessionDate"=r.date::date
+          ) candidates) AS candidates,
+          EXISTS(SELECT 1 FROM "pms_attendance"."AttendanceSession" WHERE "offeringId"=${offeringId}
+            AND "sessionDate"=r.date::date) AS "registerSaved",
+          s.status::text AS "officialStatus",
+          EXISTS(SELECT 1 FROM "pms_attendance"."ClassSessionStatus" WHERE "offeringId"=${offeringId}
+            AND date=r.date::date AND "occurrenceId" IS NULL) AS "legacyStatusPresent",
+          d."classOccurred",d.revision AS "deliveryRevision",
+          EXISTS(SELECT 1 FROM "pms_attendance"."TeachingLeaveRequest" l
+            WHERE l.id=o."approvedLeaveRequestId" AND l.status='APPROVED') AS "approvedLeave",
+          e."newSnapshot" AS snapshot,
+          CASE WHEN s."offeringId"=${offeringId} AND s.date=r.date::date AND s.status::text<>'Scheduled'
+            THEN s.reason ELSE NULL END AS "historicalReason"
+        FROM requested r
+        LEFT JOIN "OfferingMeeting" m ON m.id=r."meetingId" AND m."offeringId"=${offeringId}
+        LEFT JOIN "pms_attendance"."TeachingSessionOccurrence" o ON o."offeringId"=${offeringId}
+          AND o."offeringMeetingId"=r."meetingId" AND o."sessionDate"=r.date::date
+        LEFT JOIN "pms_attendance"."ClassSessionStatus" s ON s."occurrenceId"=o.id
+        LEFT JOIN "pms_attendance"."TeachingSessionDelivery" d ON d."occurrenceId"=o.id
+        LEFT JOIN LATERAL (
+          SELECT "newSnapshot" FROM "pms_attendance"."TeachingSessionReconciliationEvent"
+          WHERE "occurrenceId"=o.id ORDER BY revision DESC LIMIT 1
+        ) e ON true
+        WHERE ${manager} OR (${lecturer} AND m.id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM "OfferingMeetingLecturer" ml WHERE ml."meetingId"=m.id AND ml."lecturerId"=${user.id}
+        ))
+      `;
+      const result: ReconciliationOverviewItem[] = [];
+      for (const row of rows) {
+        // Match detail read identity/schedule checks; do not materialize missing occurrences.
+        if (!row.occurrenceId) {
+          const start = offering.teachingStart ?? offering.startDate;
+          const end = offering.teachingEnd ?? offering.endDate;
+          if (!start || !end || row.date < isoDate(start) || row.date > isoDate(end)
+            || row.weekday !== row.meetingDay || (offering.status === "Planned" && offering.calendarStatus !== "Published")) continue;
+        }
+        if (!row.startTime || !row.endTime) continue;
+        const startInstant = scheduledInstant(row.date,row.startTime);
+        const endInstant = scheduledInstant(row.date,row.endTime);
+        if (endInstant <= startInstant) continue;
+        const e = ReconciliationEvidenceSchema.parse({
+          register:Number(row.candidates)!==1 ? "AMBIGUOUS" : row.registerSaved ? "SAVED" : "MISSING",
+          officialStatus:row.officialStatus,legacyStatusPresent:row.legacyStatusPresent,
+          classOccurred:row.classOccurred,deliveryRevision:row.deliveryRevision,approvedLeave:row.approvedLeave,
+          // Assignment provenance is intentionally excluded by comparableEvidence.
+          assignmentRecordedBeforeSession:false,
+        });
+        const snapshot = row.snapshot == null ? null : ReconciliationSnapshotSchema.parse(row.snapshot);
+        const indicator = reconciliationSessionIndicator(e,snapshot?.state ?? null,
+          snapshot !== null && comparableEvidence(e)!==comparableEvidence(snapshot.evidence),
+          endInstant <= Date.now() ? row.historicalReason : null);
+        result.push({ key:{ offeringId,meetingId:row.meetingId,date:row.date },indicator });
+      }
+      return result;
+    });
+  },
   async get(user: AuthUser, input: ReconciliationSessionKey): Promise<SessionReconciliationView> {
     const key = parseKey(input);
     return prisma.$transaction(async (tx) => {

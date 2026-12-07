@@ -7,6 +7,7 @@ import { newRoleContext } from "./auth.ts";
 const scenarios = [
   { code: "DSS301", section: "M2", day: "Thursday", date: "2020-09-03", start: "08:30", end: "10:00", width: 390 },
   { code: "AIE401", section: "E1", day: "Tuesday", date: "2020-09-01", start: "16:30", end: "20:30", width: 1280 },
+  { code: "TSA301", section: "M1", day: "Monday", date: "2020-09-07", start: "07:00", end: "11:00", width: 1280, historical: true },
 ] as const;
 
 for (const scenario of scenarios) {
@@ -44,9 +45,24 @@ for (const scenario of scenarios) {
           (SELECT count(*) FROM "pms_attendance"."TeachingSessionDelivery" WHERE "offeringId"=${offering.id}) deliveries,
           (SELECT count(*) FROM "pms_attendance"."TeachingSessionOccurrence" WHERE "offeringId"=${offering.id} AND "approvedLeaveRequestId" IS NOT NULL) "approvedLeave"
       `;
+      const historical = "historical" in scenario;
+      if (historical) {
+        const occurrenceId = crypto.randomUUID();
+        await prisma.$executeRaw`INSERT INTO "pms_attendance"."TeachingSessionOccurrence"
+          (id,"offeringId","offeringMeetingId","sessionDate","scheduledDayOfWeek","scheduledStartTime","scheduledEndTime","scheduledActivityType","createdAt","updatedAt")
+          VALUES (${occurrenceId},${offering.id},${meetingId},${scenario.date}::date,${scenario.day},${scenario.start},${scenario.end},${offering.meetings[0]!.activityType},CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`;
+        await prisma.$executeRaw`INSERT INTO "pms_attendance"."ClassSessionStatus"
+          (id,"offeringId",date,status,reason,"recordedById","recordedAt","updatedAt","occurrenceId")
+          VALUES (${crypto.randomUUID()},${offering.id},${scenario.date}::date,'Holiday','Synthetic historical holiday',${lecturer.id},CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,${occurrenceId})`;
+      }
       const before = await counts();
-      expect(before).toEqual([{ registers: 0n, statuses: 0n, deliveries: 0n, approvedLeave: 0n }]);
+      expect(before).toEqual([{ registers: 0n, statuses: historical ? 1n : 0n, deliveries: 0n, approvedLeave: 0n }]);
       const page = await context.newPage();
+      let batchReads = 0, detailReads = 0;
+      page.on("request", (request) => {
+        if (request.url().endsWith(`/api/offerings/${offering.id}/reconciliation/overview`) && request.method() === "POST") batchReads++;
+        if (request.url().includes(`/api/offerings/${offering.id}/meetings/`) && request.url().endsWith("/reconciliation") && request.method() === "GET") detailReads++;
+      });
       await page.setViewportSize({ width: scenario.width, height: 900 });
       const openHistoricalSession = async () => {
         await page.goto("/attendance");
@@ -62,7 +78,21 @@ for (const scenario of scenarios) {
       const firstReason = "Synthetic pilot: teaching held; register unavailable.";
       const revisedReason = "Synthetic pilot: register unavailable after checking the records.";
       await openHistoricalSession();
+      if (historical) {
+        await expect(week.getByRole("button", { name: /Week 1:.*Explanation recorded/ })).toHaveClass(/bg-violet-600/);
+        expect(batchReads).toBe(1);
+        expect(detailReads).toBe(0);
+        await page.getByRole("button", { name: "Reconcile Session" }).click();
+        await expect(explanation.getByText("Synthetic historical holiday")).toBeVisible();
+        await explanation.getByRole("button", { name: "Close" }).click();
+        expect(await counts()).toEqual(before);
+        const events = await prisma.$queryRaw<Array<{count:bigint}>>`SELECT count(*) FROM "pms_attendance"."TeachingSessionReconciliationEvent" e JOIN "pms_attendance"."TeachingSessionOccurrence" o ON o.id=e."occurrenceId" WHERE o."offeringId"=${offering.id}`;
+        expect(events[0]?.count).toBe(0n);
+        return;
+      }
       await expect(week.getByRole("button", { name: /Week 1: Missing attendance/ })).toBeVisible();
+      expect(batchReads).toBe(1);
+      expect(detailReads).toBe(0);
       await page.getByRole("button", { name: "Reconcile Session" }).click();
       await expect(explanation.getByRole("button", { name: "Save explanation" })).toBeDisabled();
       const reason = explanation.getByRole("textbox", { name: "Reason (required)" });

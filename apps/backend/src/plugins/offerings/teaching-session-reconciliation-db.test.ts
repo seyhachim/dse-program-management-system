@@ -8,6 +8,7 @@ import {
   initialReconciliationState, teachingSessionReconciliationService as service,
 } from "./teaching-session-reconciliation-service.ts";
 import { classDeliveryService } from "./class-delivery-service.ts";
+import { reconciliationSessionIndicator } from "@dse-pms/shared-types";
 
 const dbTestsEnabled = process.env.SESSION_RECONCILIATION_DB_TESTS === "1";
 const describeDb = dbTestsEnabled ? describe : describe.skip;
@@ -169,6 +170,49 @@ describeDb("lecturer session reconciliation (isolated PostgreSQL)", () => {
     expect((await service.submit(lecturer,key,{ ...report,category:"UNKNOWN",expectedRevision:1 })).event.newSnapshot.state).toBe("UNRESOLVED");
     await expect(service.submit(lecturer,{ ...key,date:"2020-09-09" },report)).rejects.toBeInstanceOf(ReconciliationValidationError);
     await expect(service.submit(lecturer,{ ...key,date:"2020-10-06" },report)).rejects.toBeInstanceOf(ReconciliationValidationError);
+  });
+
+
+  test("overview matches exact reads for historical, missing and reported sessions, without private reasons", async () => {
+    const { lecturer,manager,key } = await fixture();
+    const missing = { ...key,date:"2020-09-15" };
+    const reported = { ...key,date:"2020-09-22" };
+    const occurrence = await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date);
+    await classDeliveryService.saveClassSessionStatusForOccurrence(occurrence.id,"Holiday","Private historical reason",manager.id);
+    await service.submit(lecturer,reported,report);
+    const keys = [key,missing,reported];
+    const batch = await service.overview(lecturer,key.offeringId,keys);
+    expect(batch).toHaveLength(3);
+    for (const session of keys) {
+      const detail = await service.get(lecturer,session);
+      expect(batch.find((item) => item.key.date===session.date)).toEqual({
+        key:session,indicator:reconciliationSessionIndicator(detail.evidence,detail.current?.newSnapshot.state ?? null,
+          detail.evidenceChanged,detail.historicalStatusReason),
+      });
+    }
+    expect(batch.find((item)=>item.key.date===key.date)?.indicator).toBe("explained");
+    expect(batch.find((item)=>item.key.date===missing.date)?.indicator).toBeNull();
+    expect(JSON.stringify(batch)).not.toContain("Private historical reason");
+    expect(await service.history(lecturer,key)).toEqual([]);
+    expect(await classDeliveryService.getTeachingSessionOccurrence(missing.offeringId,missing.meetingId,missing.date)).toBeNull();
+  });
+
+  test("overview respects assignment, live staff grants, ambiguity and request bounds", async () => {
+    const { lecturer,manager,other,key,offering } = await fixture({twoMeetings:true});
+    const second = { ...key,meetingId:offering.meetings[1]!.id };
+    const occurrence = await classDeliveryService.resolveTeachingSessionOccurrence(key.offeringId,key.meetingId,key.date);
+    await classDeliveryService.saveClassSessionStatusForOccurrence(occurrence.id,"Cancelled","Ambiguous date",manager.id);
+    expect(await service.overview(lecturer,key.offeringId,[key,second])).toEqual([{key,indicator:"attention"}]);
+    expect(await service.overview(other,key.offeringId,[key,second])).toEqual([]);
+    expect(await service.overview(manager,key.offeringId,[key,second])).toHaveLength(2);
+    const student = await actor("student");
+    await expect(service.overview(student,key.offeringId,[key])).rejects.toBeInstanceOf(ReconciliationAuthorizationError);
+    await expect(service.overview(lecturer,key.offeringId,[key,key])).rejects.toBeInstanceOf(ReconciliationValidationError);
+    await expect(service.overview(lecturer,key.offeringId,Array(33).fill(key))).rejects.toBeInstanceOf(ReconciliationValidationError);
+    await expect(service.overview(lecturer,key.offeringId,[{...key,offeringId:crypto.randomUUID()}])).rejects.toBeInstanceOf(ReconciliationValidationError);
+    expect(await service.overview(lecturer,key.offeringId,[{...key,date:"2020-09-09"}])).toEqual([]);
+    await prisma.userRoleAssignment.deleteMany({where:{userId:lecturer.id}});
+    await expect(service.overview(lecturer,key.offeringId,[key])).rejects.toBeInstanceOf(ReconciliationAuthorizationError);
   });
 
   test("historical linked reasons are readable without creating reconciliation events", async () => {

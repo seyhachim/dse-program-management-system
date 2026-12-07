@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  ReconciliationSessionKeySchema, SubmitSessionReconciliationSchema, ReviewSessionReconciliationSchema,
+  ReconciliationSessionKeySchema, SubmitSessionReconciliationSchema, ReviewSessionReconciliationSchema, ReconciliationOverviewRequestSchema,
 } from "@dse-pms/shared-types";
 import { requireAuth } from "../../core/auth/middleware.ts";
 import {
@@ -38,6 +38,14 @@ function requireRevision(req: Request, res: Response): boolean {
 export function createTeachingSessionReconciliationRouter(): Router {
   const router = Router();
   const path = "/:id/meetings/:meetingId/occurrences/:date/reconciliation";
+  router.post("/:id/reconciliation/overview", requireAuth, async (req, res) => {
+    try {
+      const offeringId = z.string().uuid().parse(req.params.id);
+      const { sessions } = ReconciliationOverviewRequestSchema.parse(req.body);
+      res.set("Cache-Control", "private, no-store");
+      res.json(await teachingSessionReconciliationService.overview(req.user!,offeringId,sessions));
+    } catch (error) { handleError(error,res); }
+  });
   router.get(path, requireAuth, async (req, res) => {
     try { res.json(await teachingSessionReconciliationService.get(req.user!, key(req))); }
     catch (error) { handleError(error,res); }
