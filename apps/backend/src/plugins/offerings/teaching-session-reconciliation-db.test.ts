@@ -192,7 +192,7 @@ describeDb("lecturer session reconciliation (isolated PostgreSQL)", () => {
   });
 
   test("unlinked date-only reasons are not attributed to an exact meeting", async () => {
-    const { lecturer,key,manager } = await fixture({ twoMeetings:true });
+    const { lecturer,key,manager } = await fixture();
     await classDeliveryService.saveClassSessionStatus(key.offeringId,key.date,"Cancelled","Unlinked reason",manager.id);
     const result = await service.get(lecturer,key);
     expect(result.evidence.legacyStatusPresent).toBe(true);
