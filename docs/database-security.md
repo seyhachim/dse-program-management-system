@@ -125,3 +125,7 @@ CI proves the migration sequence on plain PostgreSQL. After deployment to Supaba
 ### Trip attendance and DSE News (#1334, #1335)
 
 All four new tables are backend-only: `OfferingActivityParticipant`, `OfferingActivityParticipantAudit`, `DseNewsArticle`, and `DseNewsAuditEvent`. The additive migration turns on RLS and revokes PUBLIC, anon, authenticated, and service_role grants. A teaching-team-scoped API is the only path to participation records; students receive published programme articles only through the Student Portal. Neither personal phone numbers nor paper signatures are ingested, and normal semester attendance stays untouched.
+
+### University closure foundation (#1400)
+
+`pms_attendance.UniversityClosure`, `UniversityClosureOccurrence`, and `UniversityClosureAuditEvent` are backend-only immutable records. RLS enabled, API role grants revoked; no public projections or application endpoints are introduced by UC-R2A. The security verifier inventories all three tables. Future workflow authorization and effective status activation require separate reviewed changes.
