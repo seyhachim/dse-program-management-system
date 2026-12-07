@@ -237,10 +237,18 @@ export const teachingSessionReconciliationService = {
       const a = await access(tx,user,key,false);
       const current = await latest(tx,a.existing?.id ?? null);
       const e = await evidence(tx,key,a.existing?.id ?? null,a.assignmentRecordedBeforeSession);
+      // Historical official status is already persisted. Read its exact linked reason
+      // without manufacturing an event or attaching date-only legacy records.
+      const [historical] = !current && a.ended && a.existing && e.officialStatus !== null && e.officialStatus !== "Scheduled"
+        ? await tx.$queryRaw<Array<{ reason: string | null }>>`
+            SELECT reason FROM "pms_attendance"."ClassSessionStatus"
+            WHERE "occurrenceId"=${a.existing.id} AND "offeringId"=${key.offeringId}
+              AND date=${key.date}::date AND status::text=${e.officialStatus}
+          ` : [];
       return {
         key, occurrence: a.existing ? occurrenceView(a.existing) : null,
         scheduledStartTime: a.startTime, scheduledEndTime: a.endTime,
-        evidence: e, current,
+        evidence: e, current, historicalStatusReason: historical?.reason ?? null,
         evidenceChanged: current !== null && comparableEvidence(e) !== comparableEvidence(current.newSnapshot.evidence),
         canSubmit: a.assigned && a.ended && (!current || current.newSnapshot.submittedById === user.id),
         canReview: a.manager && a.ended && current !== null && current.newSnapshot.submittedById !== user.id
