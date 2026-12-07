@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OfferingView, ReconciliationCategory, ReconciliationSessionKey, SessionReconciliationView } from "@dse-pms/shared-types";
 import { protectedQueryKey } from "@/lib/query-client";
 import { teachingSessionReconciliationApi as reconciliationApi } from "@/lib/teaching-session-reconciliation";
 import type { AttendanceWeekOverview } from "./attendance-week-progress";
 import { MOBILE_ATTENDANCE_LAYOUT } from "./mobile-attendance-layout";
-import { reconciliationIndicator, reconciliationKeys, type ReconciliationIndicator } from "./session-reconciliation-state";
+import { reconciliationKeys, type ReconciliationIndicator } from "./session-reconciliation-state";
 
 const categories: Record<ReconciliationCategory, string> = {
   HELD_ATTENDANCE_MISSING: "Class held — attendance not recorded",
@@ -24,23 +24,43 @@ function keyFor(userId: string, key: ReconciliationSessionKey) {
   return protectedQueryKey({ userId }, "teaching-session-reconciliation", key.offeringId, key.meetingId, key.date);
 }
 
+function overviewKey(userId: string, offeringId: string) {
+  return protectedQueryKey({ userId }, "teaching-session-reconciliation-overview", offeringId);
+}
+
+type WeekIndicator = ReconciliationIndicator | "pending" | "unavailable";
+
 export function useReconciliationWeekIndicators(offering: OfferingView | undefined, userId: string | undefined, overview: AttendanceWeekOverview, ready: boolean, savedDates: readonly string[]) {
-  // Keep the date-level register authoritative. Explain only dates without a
-  // register, and do not infer a saved register for any individual meeting.
-  // Bound the query fan-out; unverified weeks retain their original status.
-  const groups = offering && userId && ready ? overview.weeks
-    .filter((week) => week.status === "missing")
-    .map((week) => ({ week: week.week, keys: week.dates.filter((date) => !savedDates.includes(date)).flatMap((date) => reconciliationKeys(offering, date)) })) : [];
-  const requests = groups.flatMap((group) => group.keys).slice(0, 32);
-  const results = useQueries({ queries: requests.map((key) => ({
-    queryKey: keyFor(userId ?? "pending", key), queryFn: () => reconciliationApi.get(key),
+  // Fetch the stable semester keys independently of the attendance-history read.
+  // The result contains indicators only, not detailed private reasons.
+  const scheduled = offering && userId ? overview.weeks
+    .filter((week) => week.week <= overview.currentWeek)
+    .map((week) => ({ week: week.week, keys: week.dates.flatMap((date) => reconciliationKeys(offering,date)) })) : [];
+  const requests = scheduled.flatMap((group) => group.keys).slice(0,128);
+  const offeringId = offering?.id ?? "";
+  const query = useQuery({
+    queryKey: [...overviewKey(userId ?? "pending",offeringId),JSON.stringify(requests)],
+    queryFn: async () => {
+      const batches = Array.from({length:Math.ceil(requests.length/32)},(_,index) => requests.slice(index*32,index*32+32));
+      return (await Promise.all(batches.map((keys) => reconciliationApi.overview(offeringId,keys)))).flat();
+    },
+    enabled: Boolean(offeringId && userId && requests.length),
     retry: false, staleTime: 45_000,
-  })) });
-  const byKey = new Map(requests.map((key, index) => [JSON.stringify(key), results[index]?.isSuccess ? results[index]?.data : undefined]));
-  const indicators = new Map<number, ReconciliationIndicator>();
-  for (const group of groups) {
-    const indicator = reconciliationIndicator(group.keys.map((key) => byKey.get(JSON.stringify(key))));
-    if (indicator) indicators.set(group.week, indicator);
+  });
+  const keyOf = (key: ReconciliationSessionKey) => JSON.stringify([key.meetingId,key.date]);
+  const byKey = new Map((query.isSuccess ? query.data : []).map((item) => [keyOf(item.key),item.indicator]));
+  const indicators = new Map<number, WeekIndicator>();
+  if (!ready) return indicators;
+  for (const week of overview.weeks.filter((item) => item.status === "missing")) {
+    const group = scheduled.find((item) => item.week === week.week);
+    const keys = group?.keys.filter((key) => !savedDates.includes(key.date)) ?? [];
+    if (requests.length && query.isPending) { indicators.set(week.week,"pending"); continue; }
+    if (!query.isSuccess || !keys.length || keys.some((key) => !byKey.has(keyOf(key)))) {
+      indicators.set(week.week,"unavailable"); continue;
+    }
+    const states = keys.map((key) => byKey.get(keyOf(key)));
+    if (states.every((state) => state === "explained")) indicators.set(week.week,"explained");
+    else if (states.every((state) => state != null)) indicators.set(week.week,"attention");
   }
   return indicators;
 }
@@ -111,7 +131,10 @@ function ExplanationForm({ view, sessionKey, userId, onClose }: { view: SessionR
     try {
       const result = await reconciliationApi.submit(sessionKey, { category, reason: reason.trim(), expectedRevision: revision });
       setRevision(result.event.revision); setInitialReason(reason); setInitialCategory(category); setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: keyFor(userId, sessionKey) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keyFor(userId, sessionKey) }),
+        queryClient.invalidateQueries({ queryKey: overviewKey(userId, sessionKey.offeringId) }),
+      ]);
     } catch {
       setError("Could not save the explanation. Your draft is retained. Close and reopen to review any conflicting revision before retrying.");
     } finally { setSaving(false); }
