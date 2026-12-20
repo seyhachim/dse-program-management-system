@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 const client = readFileSync(new URL("./attendance-client.tsx", import.meta.url), "utf8");
 const progress = readFileSync(new URL("./attendance-week-progress-view.tsx", import.meta.url), "utf8");
 
-describe("attendance week selector and 16-week navigation", () => {
+describe("attendance week selector and calendar-driven navigation", () => {
   test("week choices stop at the current week and navigate to a scheduled date", () => {
     expect(client).toContain('id="attendance-week"');
     expect(client).toContain("selectableAttendanceWeeks(weekOverview)");
@@ -22,8 +22,11 @@ describe("attendance week selector and 16-week navigation", () => {
   test("progress reports saved sessions only when history query succeeded", () => {
     expect(client).toContain("historyReady={historyQuery.isSuccess}");
     expect(progress).toContain("historyReady ? TONES[item.status] : TONES.future");
-    expect(progress).toContain('role="group" aria-label="16-week attendance record progress"');
-    expect(progress).toContain("grid-cols-8 gap-1.5 sm:grid-cols-16");
+    expect(progress).toContain('role="group" aria-label={`${semesterWeeks}-week attendance record progress`}');
+    expect(progress).toContain("const semesterWeeks = overview.weeks.length");
+    expect(progress).toContain("Semester attendance · {weekLabel}");
+    expect(progress).toContain("${savedWeeks} / ${weekLabel} recorded");
+    expect(progress).toContain("grid-cols-[repeat(auto-fit,minmax(2.25rem,1fr))] gap-1.5");
     expect(progress).toContain("not proof that a class was held or cancelled");
   });
 });
