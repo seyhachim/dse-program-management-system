@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ATTENDANCE_SEMESTER_WEEKS, attendanceWeekOverview, selectableAttendanceWeeks,
+  attendanceWeekOverview, selectableAttendanceWeeks,
   type AttendanceWeekOffering,
 } from "./attendance-week-progress";
 
@@ -15,10 +15,10 @@ function saved(...dates: string[]) {
 }
 
 describe("attendance weekly progress", () => {
-  test("always draws 16 weeks but only offers Week 1 through the current teaching week", () => {
+  test("draws the effective period and only offers Week 1 through the current teaching week", () => {
     const overview = attendanceWeekOverview(thursdayClass, [], "2026-10-15");
     expect(overview.currentWeek).toBe(5);
-    expect(overview.weeks).toHaveLength(ATTENDANCE_SEMESTER_WEEKS);
+    expect(overview.weeks).toHaveLength(16);
     expect(selectableAttendanceWeeks(overview).map((item) => item.week)).toEqual([1, 2, 3, 4, 5]);
     expect(overview.weeks[5]?.status).toBe("future");
     expect(overview.weeks[5]?.targetDate).toBe("2026-10-22");
@@ -56,11 +56,10 @@ describe("attendance weekly progress", () => {
   test("only meeting days inside effective start and end dates are actionable", () => {
     const ended = { ...thursdayClass, endDate: "2026-10-02" };
     const overview = attendanceWeekOverview(ended, [], "2026-10-16");
-    expect(overview.currentWeek).toBe(5);
+    expect(overview.currentWeek).toBe(3);
     expect(overview.weeks[2]?.dates).toEqual(["2026-10-01"]);
-    expect(overview.weeks[3]).toMatchObject({ dates: [], status: "no-class", targetDate: null });
-    expect(selectableAttendanceWeeks(overview).map((item) => item.week)).toEqual([1, 2, 3, 4, 5]);
-    expect(selectableAttendanceWeeks(overview)[3]?.targetDate).toBeNull();
+    expect(overview.weeks).toHaveLength(3);
+    expect(selectableAttendanceWeeks(overview).map((item) => item.week)).toEqual([1, 2, 3]);
   });
 
   test("before semester starts, the selector is empty and future segments stay neutral", () => {
@@ -82,11 +81,51 @@ describe("attendance weekly progress", () => {
     expect(attendanceWeekOverview(thursdayClass, [], "2026-13-01").weeks).toEqual([]);
   });
 
-  test("selection stays bounded to 16 even after an Offering's last week", () => {
+  test("selection stays bounded to this Offering's last week", () => {
     const overview = attendanceWeekOverview(thursdayClass, [], "2027-04-30");
     expect(overview.currentWeek).toBe(16);
     expect(overview.weeks).toHaveLength(16);
     expect(selectableAttendanceWeeks(overview)).toHaveLength(16);
+  });
+
+  for (const [weeks, endDate, lastMeeting] of [
+    [15, "2026-12-27", "2026-12-24"],
+    [16, "2027-01-03", "2026-12-31"],
+    [17, "2027-01-10", "2027-01-07"],
+    [18, "2027-01-16", "2027-01-14"],
+    [19, "2027-01-23", "2027-01-21"],
+  ] as const) {
+    test(`derives ${weeks} weeks, including saved final-week attendance`, () => {
+      const offering = { ...thursdayClass, endDate };
+      const before = attendanceWeekOverview(offering, [], "2026-09-13");
+      expect(before.weeks).toHaveLength(weeks);
+      expect(before.currentWeek).toBe(0);
+      expect(selectableAttendanceWeeks(before)).toEqual([]);
+      const active = attendanceWeekOverview(offering, [], lastMeeting);
+      expect(active.currentWeek).toBe(weeks);
+      expect(active.weeks.at(-1)).toMatchObject({ week: weeks, targetDate: lastMeeting, status: "current" });
+      const history = saved(lastMeeting);
+      const after = attendanceWeekOverview(offering, history, "2027-04-30");
+      expect(after.currentWeek).toBe(weeks);
+      expect(after.weeks).toHaveLength(weeks);
+      expect(after.weeks.at(-1)).toMatchObject({ week: weeks, dates: [lastMeeting], saved: 1, status: "saved" });
+      expect(selectableAttendanceWeeks(after)).toHaveLength(weeks);
+      expect(history).toEqual(saved(lastMeeting));
+    });
+  }
+
+  test("partial final week without its recurring meeting is neutral and not actionable", () => {
+    const overview = attendanceWeekOverview({ ...thursdayClass, endDate: "2027-01-04" }, [], "2027-01-06");
+    expect(overview.currentWeek).toBe(17);
+    expect(overview.weeks).toHaveLength(17);
+    expect(overview.weeks.at(-1)).toMatchObject({ week: 17, dates: [], status: "no-class", targetDate: null });
+  });
+
+  test("single-day periods include their one calendar week; no meetings remain neutral", () => {
+    const offering = { ...thursdayClass, endDate: thursdayClass.startDate, meetings: [] };
+    const overview = attendanceWeekOverview(offering, [], "2026-09-15");
+    expect(overview.currentWeek).toBe(1);
+    expect(overview.weeks).toEqual([{ week: 1, dates: [], saved: 0, status: "no-class", targetDate: null }]);
   });
 
   test("unscheduled ad hoc dates do not claim a normal recurring class was recorded", () => {
