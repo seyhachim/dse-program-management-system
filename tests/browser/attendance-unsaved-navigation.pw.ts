@@ -8,6 +8,8 @@ const studentId = "33333333-3333-4333-8333-333333333333";
 const meetingDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 async function stubAttendance(page: Page, includeSecondStudent = false) {
+  // Fix the browser date so both realistic semester ranges remain selectable.
+  await page.clock.setFixedTime(new Date(2027, 0, 16, 12));
   await page.route("**/api/offerings", async (route) => {
     if (route.request().method() !== "GET") throw Error("Unexpected Offering mutation");
     await route.fulfill({ json: offeringIds.map((id, index) => ({
@@ -16,7 +18,7 @@ async function stubAttendance(page: Page, includeSecondStudent = false) {
       createdAt: "2026-09-01T00:00:00.000Z",
       semester: "First", programmeYear: 3,
       academicCalendarPeriodId: "44444444-4444-4444-8444-444444444444",
-      startDate: "2020-01-01", endDate: "2035-12-31",
+      startDate: "2026-09-14", endDate: index ? "2027-01-24" : "2027-01-17",
       meetings: meetingDays.map((dayOfWeek) => ({ dayOfWeek })),
       course: { id, code: "DSS301", title: "Test Agriculture", programmeId: id },
       students: [], lecturer: null, coLecturers: [], courseSpec: null,
@@ -54,10 +56,10 @@ for (const width of [390, 1280]) {
     const offering = page.locator("select").first();
     const date = page.locator('input[type="date"]');
     const week = page.locator("#attendance-week");
-    const weekProgress = page.getByRole("group", { name: "16-week attendance record progress" });
+    const weekProgress = page.getByRole("group", { name: "18-week attendance record progress" });
     await expect(page.getByText("Synthetic Student").filter({ visible: true })).toBeVisible();
-    await expect(weekProgress.getByRole("button")).toHaveCount(16);
-    await expect(week.locator('option:not([value=""])')).toHaveCount(16);
+    await expect(weekProgress.getByRole("button")).toHaveCount(18);
+    await expect(week.locator('option:not([value=""])')).toHaveCount(18);
     await page.getByRole("button", { name: "Mark all present" }).click();
     await expect(page.getByText("Unsaved changes")).toBeVisible();
 
@@ -87,9 +89,15 @@ for (const width of [390, 1280]) {
     await offering.selectOption(offeringIds[1]);
     await expect(offering).toHaveValue(offeringIds[1]);
     await expect(page.getByText("Not saved yet")).toBeVisible();
+    const longerProgress = page.getByRole("group", { name: "19-week attendance record progress" });
+    await expect(longerProgress.getByRole("button")).toHaveCount(19);
+    await expect(longerProgress.getByRole("button", { name: /Week 19:/ })).toBeDisabled();
+    await expect(week.locator('option:not([value=""])')).toHaveCount(18);
+    await longerProgress.getByRole("button", { name: /Week 18:/ }).click();
+    await expect(date).toHaveValue("2027-01-15");
     await week.selectOption("1");
     // Every synthetic weekday is scheduled; pick the latest past unsaved date in Week 1.
-    await expect(date).toHaveValue("2020-01-07");
+    await expect(date).toHaveValue("2026-09-20");
     await expect(offering).toHaveValue(offeringIds[1]);
 
     await context.close();
@@ -113,19 +121,19 @@ for (const width of [390, 1280]) {
     // Load two distinct weeks, then revisit Week 1 from React Query cache.
     await expect(visibleStudent).toBeVisible();
     await week.selectOption("1");
-    await expect(date).toHaveValue("2020-01-07");
+    await expect(date).toHaveValue("2026-09-20");
     await expect(visibleStudent).toBeVisible();
     await week.selectOption("2");
-    await expect(date).toHaveValue("2020-01-14");
+    await expect(date).toHaveValue("2026-09-27");
     await expect(visibleStudent).toBeVisible();
     await week.selectOption("1");
-    await expect(date).toHaveValue("2020-01-07");
+    await expect(date).toHaveValue("2026-09-20");
     await expect(visibleStudent).toBeVisible();
 
     // Date picker and class selector must also restore cached server rosters.
     await date.fill(originalDate);
     await expect(visibleStudent).toBeVisible();
-    await date.fill("2020-01-07");
+    await date.fill("2026-09-20");
     await expect(visibleStudent).toBeVisible();
     await offering.selectOption(offeringIds[1]);
     await expect(visibleStudent).toBeVisible();
@@ -139,7 +147,7 @@ for (const width of [390, 1280]) {
 }
 
 for (const width of [390, 1280]) {
-  test(`private semester note persists across 16-week navigation at ${width}px`, async ({ browser }) => {
+  test(`private semester note persists across calendar-driven navigation at ${width}px`, async ({ browser }) => {
     const context = await newRoleContext(browser, "lecturer");
     const page = await context.newPage();
     await page.setViewportSize({ width, height: 900 });

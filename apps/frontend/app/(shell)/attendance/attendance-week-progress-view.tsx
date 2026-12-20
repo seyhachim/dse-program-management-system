@@ -36,7 +36,9 @@ export function AttendanceWeekProgress({
   reconciliationSavedDates?: readonly string[];
 }) {
   const indicators = useReconciliationWeekIndicators(reconciliationOffering, reconciliationUserId, overview, historyReady, reconciliationSavedDates ?? []);
-  if (overview.weeks.length === 0) return null;
+  const semesterWeeks = overview.weeks.length;
+  if (semesterWeeks === 0) return null;
+  const weekLabel = `${semesterWeeks} ${semesterWeeks === 1 ? "week" : "weeks"}`;
   const savedWeeks = overview.weeks.filter((item) => item.status === "saved").length;
   const explainedWeeks = overview.weeks.filter((item) => indicators.get(item.week) === "explained").length;
   const unresolvedWeeks = overview.weeks.filter((item) => item.status === "missing" && indicators.get(item.week) !== "explained").length;
@@ -44,12 +46,12 @@ export function AttendanceWeekProgress({
   return (
     <section aria-label="Semester attendance overview" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Semester attendance · 16 weeks</h2>
+        <h2 className="text-sm font-semibold text-foreground">Semester attendance · {weekLabel}</h2>
         <span className="text-xs tabular-nums text-muted-foreground">
-          {historyReady ? `${savedWeeks} / 16 weeks recorded · ${explainedWeeks} explained · ${unresolvedWeeks} missing / needs review` : "Loading saved attendance…"}
+          {historyReady ? `${savedWeeks} / ${weekLabel} recorded · ${explainedWeeks} explained · ${unresolvedWeeks} missing / needs review` : "Loading saved attendance…"}
         </span>
       </div>
-      <div role="group" aria-label="16-week attendance record progress" className="grid grid-cols-8 gap-1.5 sm:grid-cols-16">
+      <div role="group" aria-label={`${semesterWeeks}-week attendance record progress`} className="grid grid-cols-[repeat(auto-fit,minmax(2.25rem,1fr))] gap-1.5">
         {overview.weeks.map((item) => {
           // History must be loaded successfully before claiming a missing or saved record.
           const tone = historyReady ? TONES[item.status] : TONES.future;

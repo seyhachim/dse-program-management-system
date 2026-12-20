@@ -54,9 +54,9 @@ for (const scenario of scenarios) {
         await page.locator('input[type="date"]').fill(scenario.date);
         await page.locator("select").first().selectOption(offering.id);
         await expect(page.getByRole("button", { name: "Reconcile Session" })).toBeEnabled();
-        await expect(page.getByText("0 / 16 weeks recorded")).toBeVisible();
+        await expect(page.getByText("0 / 5 weeks recorded")).toBeVisible();
       };
-      const week = page.getByRole("group", { name: "16-week attendance record progress" });
+      const week = page.getByRole("group", { name: "5-week attendance record progress" });
       const explanation = page.getByRole("dialog", { name: "Reconcile Teaching Session" });
       const resource = `/api/offerings/${offering.id}/meetings/${meetingId}/occurrences/${scenario.date}/reconciliation`;
       const firstReason = "Synthetic pilot: teaching held; register unavailable.";
@@ -77,7 +77,7 @@ for (const scenario of scenarios) {
         await expect(explanation.getByText(/Register: MISSING · EXPLAINED/)).toBeVisible();
         await explanation.getByRole("button", { name: "Close" }).click();
         await expect(week.getByRole("button", { name: /Week 1:.*Explanation recorded/ })).toBeVisible();
-        await expect(page.getByText("0 / 16 weeks recorded")).toBeVisible();
+        await expect(page.getByText("0 / 5 weeks recorded")).toBeVisible();
       };
       await save(0);
       await openHistoricalSession();
