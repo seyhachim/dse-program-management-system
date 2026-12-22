@@ -42,6 +42,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/dse_class_delivery?schema=public
       TEACHING_SESSION_DELIVERY_DB_TESTS: "1"
+      UNIVERSITY_CLOSURE_DB_TESTS: "1"
 
     steps:
       - name: Checkout
@@ -61,6 +62,12 @@ jobs:
       - name: Validate Prisma schema
         run: bunx prisma validate --schema apps/backend/prisma/schema.prisma
 
+      - name: Inventory closure activation consumers
+        run: |
+          git grep -n -I -E 'ClassSessionStatus|classSessionStatus|HOLIDAY_REPORTED|approvedLeaveRequestId|[Hh]oliday|schedule[Ii]mpact|[Ww]eekly[Tt]eaching' -- apps/backend/src apps/frontend packages/shared-types > "$RUNNER_TEMP/closure-consumers.txt"
+          wc -l "$RUNNER_TEMP/closure-consumers.txt"
+          cat "$RUNNER_TEMP/closure-consumers.txt"
+
       - name: Apply migrations
         run: bun run db:migrate:deploy
 
@@ -69,6 +76,9 @@ jobs:
 
       - name: Verify monitor and sub-class-monitor delivery database integrity
         run: bun test apps/backend/src/plugins/offerings/teaching-session-delivery-db.test.ts apps/backend/src/plugins/offerings/teaching-session-delivery-submonitor-db.test.ts apps/backend/src/plugins/offerings/monitor-session-record-db.test.ts
+
+      - name: Verify university closure database integrity
+        run: bun test apps/backend/src/plugins/offerings/university-closure-db.test.ts
 
       - name: Verify database security inventory and grants
         run: bun run --cwd apps/backend db:security:verify

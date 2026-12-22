@@ -1,0 +1,71 @@
+name: University Closure Upgrade Integrity
+
+on:
+  pull_request:
+    paths:
+      - "apps/backend/prisma/migrations/20261207090000_university_closure_foundation/**"
+      - ".github/workflows/university-closure-upgrade-integrity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Additive closure migration preserves existing database facts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dse_closure_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d dse_closure_upgrade"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/dse_closure_upgrade?schema=public
+      TEACHING_SESSION_DELIVERY_DB_TESTS: "1"
+      UNIVERSITY_CLOSURE_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.23
+      - run: bun install --frozen-lockfile
+      - name: Prepare pre-closure schema and synthetic existing facts
+        run: |
+          set -euo pipefail
+          migration=apps/backend/prisma/migrations/20261207090000_university_closure_foundation
+          mv "$migration" "$RUNNER_TEMP/"
+          trap 'mv "$RUNNER_TEMP/20261207090000_university_closure_foundation" "$migration"' EXIT
+          bun run db:migrate:deploy
+          bun run seed
+          bun test apps/backend/src/plugins/offerings/teaching-session-delivery-db.test.ts apps/backend/src/plugins/offerings/monitor-session-record-db.test.ts
+      - name: Snapshot existing data and apply upgrade
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          snapshot() {
+            docker exec "$PG_CONTAINER" pg_dump -U ci -d dse_closure_upgrade --data-only --no-owner --no-privileges \
+              --table='public."AcademicCalendar"' --table='public."AcademicCalendarEvent"' \
+              --table='public."Offering"' --table='pms_attendance."TeachingSessionOccurrence"' \
+              --table='pms_attendance."ClassSessionStatus"' --table='pms_attendance."AttendanceSession"' \
+              --table='pms_attendance."AttendanceRecord"' --table='pms_attendance."TeachingSessionDelivery"' \
+              --table='pms_attendance."TeachingLeaveRequest"' --table='pms_attendance."TeachingSessionReconciliationEvent"' \
+              | sed -E '/^\\(un)?restrict /d'
+          }
+          snapshot > "$RUNNER_TEMP/before.sql"
+          bun run db:migrate:deploy
+          snapshot > "$RUNNER_TEMP/after.sql"
+          diff -u "$RUNNER_TEMP/before.sql" "$RUNNER_TEMP/after.sql"
+      - name: Verify new integrity constraints and database security
+        run: |
+          bun test apps/backend/src/plugins/offerings/university-closure-db.test.ts
+          bun run --cwd apps/backend db:security:verify
