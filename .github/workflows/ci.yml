@@ -441,6 +441,8 @@ jobs:
         run: bun run db:migrate:deploy
 
       - name: Seed isolated browser database
+        env:
+          DSE_BROWSER_SMOKE_FIXTURE: "1"
         run: bun run seed
 
       - name: Mint role-scoped dev tokens
@@ -456,6 +458,17 @@ jobs:
 
       - name: Run authenticated Chromium smoke
         run: bun run --cwd tests/browser test
+
+      - name: Upload synthetic CourseSpec review documents
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsa301-synthetic-review-${{ github.run_id }}
+          path: |
+            tests/browser/test-results/**/tsa301-review.pdf
+            tests/browser/test-results/**/tsa301-review.docx
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload browser failure artifacts
         if: failure()
@@ -520,6 +533,9 @@ jobs:
 
       - name: Run Sindora Course Activities isolated API/database pilot
         run: bun test apps/backend/src/integration/course-activities.integration.test.ts
+
+      - name: Verify authenticated CourseSpec submission readiness and resubmission
+        run: bun test apps/backend/src/integration/course-spec-submission.integration.test.ts
 
       - name: Run backend route/database authorization integration suite
         run: bun run test:backend:integration

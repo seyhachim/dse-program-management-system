@@ -1,0 +1,7 @@
+# Phase 3A.2 — isolated technical acceptance (#1280 / #1281)
+
+Scope: test-only; no production deployment, migration, grading, approval or live record mutation. AC-002/006/010/011/013/014. RUPP-01 pp36–40, 47, 94–99 remains pending institutional applicability; OBE traceability and AUN-QA 1–4 candidate evidence, not compliance. CDIO competency mappings unchanged.
+
+Baseline fb668f0: 1,952 tests passed / 329 skipped / 0 failed; isolated authenticated API 97 assertions; 36 browser smoke tests. New browser test uses a synthetic independent course in disposable local dse_browser, normal admin authoring APIs, existing seeded grading-scale version, 16 weeks / 50 distinct LLOs / 11 assessments / 100% / 120 hours / 58 assessment subset. A1.1 due W2. It checks actual download names, PDF signature and page count against raster source preview, DOCX ZIP/XML contents, review warnings, and unchanged draft state. No real student data or examination content. PDF is rasterized: text assertions are against source DOM, not OCR; visual clipping, page legibility, exact approved-version projection and hosted UAT remain separate acceptance gates. Do not equate code/model tests with academic authorization.
+
+Run: bun run --cwd tests/browser test -- z-course-spec-export.pw.ts (after the isolated browser database, migrations, seed and role-scoped dev tokens are set up as in CI). CI result pending for the new commit; do not merge before fresh checks and review. See docs/academic/tsa301-r5a-readiness.md for unresolved policy/version-bound rendering.
