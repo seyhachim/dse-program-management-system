@@ -65,13 +65,17 @@ dbDescribe("Learning Hub multi-offering integration (disposable database only)",
       await expect(learningHubService.readiness(studentA.user.id,a.id,second.id,{answers:[0,0,0,0,0],note:""})).rejects.toBeInstanceOf(PortalNotFoundError);
       await expect(learningHubService.publishBatch(admin,a.id,{...input,targets:[{...targetA,expectedVersion:1}]})).rejects.toBeInstanceOf(PortalConflictError);
       expect((await learningHubService.readiness(studentA.user.id,a.id,first.id,{answers:[0,0,0,0,0],note:""})).score).toBe(5);
+      expect((await learningHubService.readiness(studentA.user.id,a.id,first.id,{answers:[0,0,0,0,0],note:""})).score).toBe(5);
+      await expect(learningHubService.readiness(studentA.user.id,a.id,first.id,{answers:[1,0,0,0,0],note:""})).rejects.toBeInstanceOf(PortalConflictError);
       const submission=await learningHubService.submit(studentA.user.id,a.id,first.id,{html:"<p>Done</p>",css:"",js:"",reflection:"Synthetic"});
+      expect((await learningHubService.submit(studentA.user.id,a.id,first.id,{html:"<p>Done</p>",css:"",js:"",reflection:"Synthetic"})).id).toBe(submission.id);
+      await expect(learningHubService.submit(studentA.user.id,a.id,first.id,{html:"<p>Changed</p>",css:"",js:"",reflection:"Synthetic"})).rejects.toBeInstanceOf(PortalConflictError);
       await learningHubService.feedback(authA,a.id,submission.id,{text:"Good practice"});
       expect((await learningHubService.staffRoster(admin,a.id,first.id)).rows[0]?.submission?.feedback).toBe("Good practice");
       expect((await learningHubService.staffRoster(admin,b.id,second.id)).rows[0]?.readiness).toBeNull();
       await expect(learningHubService.staffRoster(authA,b.id,second.id)).rejects.toBeInstanceOf(PortalAccessError);
-      await expect(prisma.learningHubLibraryVersion.update({where:{id:library.id},data:{content:{changed:true}}})).rejects.toThrow();
-      await expect(prisma.learningHubReadiness.create({data:{lessonId:second.id,enrollmentId:studentA.enrollment.id,studentId:studentA.student.id,answers:[0,0,0,0,0],score:5,note:""}})).rejects.toThrow();
+      await expect((async () => await prisma.learningHubLibraryVersion.update({where:{id:library.id},data:{content:{changed:true}}}))()).rejects.toThrow("Learning Hub published records are immutable");
+      await expect((async () => await prisma.learningHubReadiness.create({data:{lessonId:second.id,enrollmentId:studentA.enrollment.id,studentId:studentA.student.id,answers:[0,0,0,0,0],score:5,note:""}}))()).rejects.toThrow("Learning Hub enrollment or version is invalid");
     } finally {
       if (previous === undefined) delete process.env.LEARNING_HUB_PILOT_OFFERING_ID;
       else process.env.LEARNING_HUB_PILOT_OFFERING_ID = previous;

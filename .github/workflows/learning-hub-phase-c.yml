@@ -1,0 +1,74 @@
+name: Learning Hub Phase C mobile acceptance
+
+on:
+  pull_request:
+    paths:
+      - "apps/backend/src/plugins/student-portal/**"
+      - "apps/backend/prisma/**"
+      - "apps/backend/scripts/seed-learning-hub-browser.ts"
+      - "apps/frontend/app/(shell)/portal/**"
+      - "apps/frontend/app/(shell)/course-delivery/**"
+      - "apps/frontend/lib/learning-hub-*.ts"
+      - "packages/shared-types/src/learning-hub.ts"
+      - "tests/browser/learning-hub-phase-c.pw.ts"
+      - ".github/workflows/learning-hub-phase-c.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dse_learning_hub_browser_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d dse_learning_hub_browser_test"
+          --health-interval=10s --health-timeout=5s --health-retries=5
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/dse_learning_hub_browser_test?schema=public
+      AUTH_MODE: dev
+      JWT_SECRET: learning-hub-dedicated-browser-ci-secret-not-for-production
+      NEXT_PUBLIC_AUTH_MODE: dev
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:4000
+      LEARNING_HUB_BROWSER_TESTS: "1"
+      LEARNING_HUB_PILOT_OFFERING_ID: ilh-ci-class-a,ilh-ci-class-b
+      NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID: ilh-ci-class-a,ilh-ci-class-b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.23
+      - run: bun install --frozen-lockfile
+      - run: bun install --cwd tests/browser --frozen-lockfile
+      - run: bun run db:generate
+      - run: bun run db:migrate:deploy
+      - run: bun run seed
+      - name: Create dedicated synthetic class fixtures
+        run: bun apps/backend/scripts/seed-learning-hub-browser.ts
+      - name: Mint synthetic role-scoped dev tokens
+        run: |
+          echo "BROWSER_SMOKE_ADMIN_TOKEN=$(bun run gen-token --role admin | tail -n 1)" >> "$GITHUB_ENV"
+          echo "BROWSER_SMOKE_LECTURER_TOKEN=$(bun run gen-token --role lecturer --email lecturer@dse.dev | tail -n 1)" >> "$GITHUB_ENV"
+          echo "BROWSER_SMOKE_STUDENT_TOKEN=$(bun run gen-token --role student --email ilh-ci-student-a@dse.invalid | tail -n 1)" >> "$GITHUB_ENV"
+          echo "LEARNING_HUB_STUDENT_B_TOKEN=$(bun run gen-token --role student --email ilh-ci-student-b@dse.invalid | tail -n 1)" >> "$GITHUB_ENV"
+      - run: cd tests/browser && bunx playwright install --with-deps chromium
+      - name: Run isolated mobile acceptance
+        run: bun run --cwd tests/browser test learning-hub-phase-c.pw.ts
+      - name: Upload synthetic failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: learning-hub-browser-failure-${{ github.run_id }}
+          path: |
+            tests/browser/test-results
+            tests/browser/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7

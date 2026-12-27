@@ -10,7 +10,7 @@ const initialContent = (): LearningHubLessonContent => ({
   starter: { html: "<main><h1>My page</h1></main>", css: "", js: "" },
   questions: Array.from({ length: 5 }, () => ({ prompt: "", options: ["", "", "", ""], correct: 0, concept: "", explanation: "" })),
 });
-const inputClass = "w-full rounded-lg border border-border bg-background p-2 text-sm";
+const inputClass = "w-full min-w-0 max-w-full rounded-lg border border-border bg-background p-2 text-sm";
 function Field({ label, value, onChange, maxLength, multiline = false }: { label: string; value: string; onChange: (value: string) => void; maxLength: number; multiline?: boolean }) {
   return <label className="block space-y-1 text-sm font-medium"><span>{label}</span>{multiline ? <textarea value={value} onChange={(e) => onChange(e.target.value)} maxLength={maxLength} className={inputClass + " min-h-20"} /> : <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={maxLength} className={inputClass} />}</label>;
 }
@@ -144,7 +144,7 @@ function BatchPublisher({ offeringId, index, libraryId, onPublished }: { offerin
         <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={draft.selected} disabled={busy} onChange={(e) => update(target.offeringId, { selected: e.target.checked })} />{target.term} · {target.sectionCode}</label>
         {draft.selected && <><label className="block space-y-1 text-sm">Approved destination week<select className={inputClass} value={draft.weekId} onChange={(e) => update(target.offeringId, { weekId: e.target.value })}><option value="">Choose week explicitly</option>{target.weeks.map((w) => <option key={w.id} value={w.id}>Week {w.week} · {w.topic} (next publication v{w.latestVersion + 1})</option>)}</select></label>
           {detail && detail.courseSpecId !== target.courseSpecId && <p className="text-sm text-muted-foreground">Different approved specification version: verify learning alignment explicitly before publishing.</p>}
-          <div className="grid gap-2 md:grid-cols-3">{([["opensAt","Opens"],["readinessDueAt","Readiness closes"],["practiceDueAt","Practice closes"]] as const).map(([key,label]) => <label key={key} className="block space-y-1 text-sm">{label}<input type="datetime-local" className={inputClass} value={draft[key]} onChange={(e) => update(target.offeringId, { [key]: e.target.value })} /></label>)}</div>
+          <div className="grid min-w-0 gap-2 md:grid-cols-3">{([["opensAt","Opens"],["readinessDueAt","Readiness closes"],["practiceDueAt","Practice closes"]] as const).map(([key,label]) => <label key={key} className="block min-w-0 space-y-1 text-sm">{label}<input type="datetime-local" className={inputClass} value={draft[key]} onChange={(e) => update(target.offeringId, { [key]: e.target.value })} /></label>)}</div>
         </>}
       </div>;
     })}
