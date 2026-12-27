@@ -27,6 +27,7 @@ import { courseDeliveryApi, toDateTimeLocal } from "@/lib/course-delivery";
 import { protectedQueryKey, QUERY_STALE_MS } from "@/lib/query-client";
 import { Topbar } from "../topbar";
 import { GroupAssessmentPanel } from "./group-assessment-panel";
+import { LearningHubPanel } from "./learning-hub-panel";
 
 export function CourseDeliveryClient() {
   const { me, loading: meLoading } = useMe();
@@ -103,6 +104,7 @@ export function CourseDeliveryClient() {
                   Students will see assessment details only after approval.
                 </div>
               ) : null}
+              {selected.code === "WEF201" && selected.status === "Active" && selected.specificationStatus === "Approved" && process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID === selected.offeringId ? <LearningHubPanel key={selected.offeringId} offeringId={selected.offeringId} /> : null}
               <Tabs defaultValue="announcements">
                 <TabsList className="max-w-full overflow-x-auto">
                   <TabsTrigger value="announcements">Announcements</TabsTrigger>

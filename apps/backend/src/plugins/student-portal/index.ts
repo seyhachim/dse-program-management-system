@@ -19,6 +19,8 @@ import { studentPortalAttendanceService } from "./student-attendance-service.ts"
 import { createStudentWeeklyNotesRouter } from "./weekly-notes-router.ts";
 import { studentPortalWeeklyNotesService } from "./weekly-notes-service.ts";
 
+import { createLearningHubRouter } from "./learning-hub-router.ts";
+
 const router = Router();
 // Public portfolio is intentionally mounted outside the authenticated Student Portal
 // subrouter. It has its own privacy-filtered DTO and never reuses authenticated payloads.
@@ -29,6 +31,7 @@ router.use(createStudentScheduleImpactRouter());
 router.use(createCourseAchievementRouter());
 router.use(createStudentAttendanceRouter());
 router.use(createStudentWeeklyNotesRouter());
+router.use(createLearningHubRouter());
 router.use("/news", createDseNewsRouter());
 router.use(createStudentPortalRouter());
 router.use("/portfolio", createStudentPortfolioRouter());
