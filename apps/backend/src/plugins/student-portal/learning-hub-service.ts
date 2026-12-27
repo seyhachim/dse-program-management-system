@@ -1,9 +1,10 @@
-import { Prisma, type LearningHubLesson, type LearningHubReadiness, type LearningHubSubmission, type LearningHubFeedback } from "@prisma/client";
+import { Prisma, type LearningHubLesson, type LearningHubReadiness, type LearningHubSubmission, type LearningHubFeedback, type LearningHubLibraryVersion as LibraryRow } from "@prisma/client";
 import {
-  LearningHubLessonContentSchema,
+  LearningHubLessonContentSchema, learningHubOfferingEnabled,
   type LearningHubLessonContent, type LearningHubStudentContent, type LearningHubVersion,
   type LearningHubReadinessReceipt, type LearningHubPracticeReceipt, type LearningHubStudentWeek,
   type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission,
+  type LearningHubLibraryVersion, type LearningHubLibraryDetail, type LearningHubPublicationTarget, type PublishLearningHubBatchInput,
   type PublishLearningHubLessonInput, type SubmitLearningHubReadinessInput,
   type SubmitLearningHubPracticeInput, type SubmitLearningHubFeedbackInput,
 } from "@dse-pms/shared-types";
@@ -15,7 +16,7 @@ type Tx = Prisma.TransactionClient;
 type StudentIdentity = { enrollmentId: string; studentId: string };
 
 export function pilotEnabled(offeringId: string, configured = process.env.LEARNING_HUB_PILOT_OFFERING_ID): boolean {
-  return Boolean(configured && configured === offeringId);
+  return learningHubOfferingEnabled(offeringId, configured);
 }
 export function studentContent(content: LearningHubLessonContent): LearningHubStudentContent {
   const { questions, ...rest } = content;
@@ -40,7 +41,7 @@ async function scope(tx: Tx, offeringId: string, lock: boolean) {
   const offering = await tx.offering.findUnique({
     where: { id: offeringId },
     select: {
-      id: true, status: true, courseId: true, lecturerId: true,
+      id: true, status: true, courseId: true, lecturerId: true, term: true, sectionCode: true,
       course: { select: { code: true, programmeId: true } },
       coLecturers: { select: { lecturerId: true } },
       courseSpec: { select: { id: true, courseId: true, reviewStatus: true,
@@ -82,7 +83,8 @@ function contentOf(row: LearningHubLesson) {
   return LearningHubLessonContentSchema.parse(row.content);
 }
 function versionOf(row: LearningHubLesson): LearningHubVersion {
-  return { id: row.id, weekId: row.weekId, version: row.version, title: contentOf(row).title, publishedAt: row.publishedAt.toISOString() };
+  return { id: row.id, weekId: row.weekId, version: row.version, title: contentOf(row).title, publishedAt: row.publishedAt.toISOString(), libraryVersionId: row.libraryVersionId,
+    schedule: row.opensAt && row.readinessDueAt && row.practiceDueAt ? { opensAt: row.opensAt.toISOString(), readinessDueAt: row.readinessDueAt.toISOString(), practiceDueAt: row.practiceDueAt.toISOString() } : null };
 }
 function readinessReceipt(row: LearningHubReadiness, content: LearningHubLessonContent): LearningHubReadinessReceipt {
   return { score: row.score, total: 5, note: row.note, submittedAt: row.submittedAt.toISOString(),
@@ -92,13 +94,48 @@ function readinessReceipt(row: LearningHubReadiness, content: LearningHubLessonC
 function submissionReceipt(row: LearningHubSubmission & { feedback: LearningHubFeedback | null }): LearningHubPracticeReceipt {
   return { id: row.id, submittedAt: row.submittedAt.toISOString(), feedback: row.feedback?.text ?? null };
 }
-async function latest(tx: Tx, offering: Scope, weekId: string) {
-  return tx.learningHubLesson.findFirst({ where: { offeringId: offering.id, courseSpecId: offering.courseSpec.id, weekId }, orderBy: { version: "desc" } });
+async function latest(tx: Tx, offering: Scope, weekId: string, releasedAt?: Date) {
+  return tx.learningHubLesson.findFirst({ where: { offeringId: offering.id, courseSpecId: offering.courseSpec.id, weekId,
+    ...(releasedAt ? { OR: [{ opensAt: null }, { opensAt: { lte: releasedAt } }] } : {}) }, orderBy: { version: "desc" } });
+}
+export function isSubmissionOpen(opensAt: Date | null, dueAt: Date | null, now: Date): boolean {
+  return (!opensAt || opensAt <= now) && (!dueAt || dueAt > now);
+}
+export function windowsOverlap(previousDueAt: Date | null, nextOpensAt: Date): boolean {
+  return previousDueAt !== null && previousDueAt > nextOpensAt;
+}
+function assertSubmissionOpen(lesson: LearningHubLesson, type: "readiness" | "practice") {
+  if (!isSubmissionOpen(lesson.opensAt, type === "readiness" ? lesson.readinessDueAt : lesson.practiceDueAt, new Date()))
+    throw new PortalConflictError("This submission window is closed");
+}
+function libraryVersionOf(row: LibraryRow & { week: { week: number; topic: string } }): LearningHubLibraryVersion {
+  return { id: row.id, courseSpecId: row.courseSpecId, weekId: row.weekId, week: row.week.week,
+    topic: row.week.topic, version: row.version, title: LearningHubLessonContentSchema.parse(row.content).title, createdAt: row.createdAt.toISOString() };
+}
+async function libraryRow(tx: Tx, offering: Scope, id: string) {
+  const row = await tx.learningHubLibraryVersion.findFirst({ where: { id, courseId: offering.courseId }, include: { week: { select: { week: true, topic: true } } } });
+  if (!row) throw new PortalNotFoundError("Library lesson version not found");
+  return row;
+}
+async function publicationTargets(tx: Tx, user: AuthUser, anchor: Scope): Promise<LearningHubPublicationTarget[]> {
+  const candidates = await tx.offering.findMany({ where: { courseId: anchor.courseId, status: "Active",
+    courseSpec: { is: { reviewStatus: "Approved", courseId: anchor.courseId } } },
+    select: { id: true }, orderBy: [{ term: "desc" }, { sectionCode: "asc" }] });
+  const result: LearningHubPublicationTarget[] = [];
+  for (const candidate of candidates) {
+    if (!pilotEnabled(candidate.id)) continue;
+    const offering = await scope(tx, candidate.id, false);
+    if (!canManageLearningHub(user, offering)) continue;
+    const records = await tx.learningHubLesson.groupBy({ by: ["weekId"], where: { offeringId: offering.id, courseSpecId: offering.courseSpec.id }, _max: { version: true } });
+    result.push({ offeringId: offering.id, term: offering.term, sectionCode: offering.sectionCode, courseSpecId: offering.courseSpec.id,
+      weeks: offering.courseSpec.weeks.map((w) => ({ ...w, latestVersion: records.find((r) => r.weekId === w.id)?._max.version ?? 0 })) });
+  }
+  return result;
 }
 async function scopedLesson(tx: Tx, offering: Scope, lessonId: string, currentOnly: boolean) {
   const lesson = await tx.learningHubLesson.findFirst({ where: { id: lessonId, offeringId: offering.id, courseSpecId: offering.courseSpec.id } });
   if (!lesson) throw new PortalNotFoundError("Lesson not found");
-  if (currentOnly && (await latest(tx, offering, lesson.weekId))?.id !== lesson.id) throw new PortalConflictError("This lesson version has been replaced. Reload the current lesson.");
+  if (currentOnly && (await latest(tx, offering, lesson.weekId, new Date()))?.id !== lesson.id) throw new PortalConflictError("This lesson version has been replaced. Reload the current lesson.");
   return lesson;
 }
 function assertWeek(offering: Scope, weekId: string) {
@@ -114,7 +151,7 @@ export const learningHubService = {
       const offering = await scope(tx, offeringId, false);
       const student = await identity(tx, userId, offeringId, detail.enrollmentId);
       assertWeek(offering, weekId);
-      const row = await latest(tx, offering, weekId);
+      const row = await latest(tx, offering, weekId, new Date());
       if (!row) return { lesson: null, readiness: null, submission: null };
       const content = contentOf(row);
       const [readiness, submission] = await Promise.all([
@@ -140,6 +177,7 @@ export const learningHubService = {
         if (JSON.stringify(existing.answers) !== JSON.stringify(input.answers) || existing.note !== input.note) throw new PortalConflictError("Readiness was already submitted for this version");
         return readinessReceipt(existing, content);
       }
+      assertSubmissionOpen(lesson, "readiness");
       const score = scoreReadiness(content, input.answers);
       const row = await tx.learningHubReadiness.create({ data: { lessonId, ...student, answers: input.answers, note: input.note, score } });
       return readinessReceipt(row, content);
@@ -151,7 +189,7 @@ export const learningHubService = {
     return prisma.$transaction(async (tx) => {
       const offering = await scope(tx, offeringId, true);
       const student = await identity(tx, userId, offeringId, detail.enrollmentId);
-      await scopedLesson(tx, offering, lessonId, true);
+      const lesson = await scopedLesson(tx, offering, lessonId, true);
       const readiness = await tx.learningHubReadiness.findFirst({ where: { lessonId, ...student } });
       if (!readiness) throw new PortalConflictError("Complete the readiness check for this lesson version first");
       const existing = await tx.learningHubSubmission.findUnique({ where: { lessonId_studentId: { lessonId, studentId: student.studentId } }, include: { feedback: true } });
@@ -160,6 +198,7 @@ export const learningHubService = {
         if (existing.html !== input.html || existing.css !== input.css || existing.js !== input.js || existing.reflection !== input.reflection) throw new PortalConflictError("Practice was already submitted for this version");
         return submissionReceipt(existing);
       }
+      assertSubmissionOpen(lesson, "practice");
       return submissionReceipt(await tx.learningHubSubmission.create({ data: { lessonId, ...student, ...input }, include: { feedback: true } }));
     });
   },
@@ -169,20 +208,71 @@ export const learningHubService = {
       const offering = await scope(tx, offeringId, false);
       authorizeStaff(user, offering);
       const lessons = await tx.learningHubLesson.findMany({ where: { offeringId, courseSpecId: offering.courseSpec.id }, orderBy: [{ publishedAt: "desc" }] });
-      return { weeks: offering.courseSpec.weeks, versions: lessons.map(versionOf) };
+      const library = await tx.learningHubLibraryVersion.findMany({ where: { courseId: offering.courseId },
+        include: { week: { select: { week: true, topic: true } } }, orderBy: [{ createdAt: "desc" }] });
+      const targets = await publicationTargets(tx, user, offering);
+      return { weeks: offering.courseSpec.weeks, versions: lessons.map(versionOf), library: library.map(libraryVersionOf), targets };
     });
   },
 
-  async publish(user: AuthUser, offeringId: string, input: PublishLearningHubLessonInput): Promise<LearningHubVersion> {
+  async libraryDetail(user: AuthUser, offeringId: string, id: string): Promise<LearningHubLibraryDetail> {
+    return prisma.$transaction(async (tx) => {
+      const offering = await scope(tx, offeringId, false);
+      authorizeStaff(user, offering);
+      const row = await libraryRow(tx, offering, id);
+      return { ...libraryVersionOf(row), content: LearningHubLessonContentSchema.parse(row.content) };
+    });
+  },
+
+  async createLibraryVersion(user: AuthUser, offeringId: string, input: PublishLearningHubLessonInput): Promise<LearningHubLibraryVersion> {
     return prisma.$transaction(async (tx) => {
       const offering = await scope(tx, offeringId, true);
       authorizeStaff(user, offering);
       assertWeek(offering, input.weekId);
-      const previous = await latest(tx, offering, input.weekId);
-      if ((previous?.version ?? 0) !== input.expectedVersion) throw new PortalConflictError("Lesson changed. Reload before publishing a new version.");
-      const row = await tx.learningHubLesson.create({ data: { offeringId, courseSpecId: offering.courseSpec.id, weekId: input.weekId,
-        version: input.expectedVersion + 1, content: input.content as Prisma.InputJsonValue, publishedById: user.id } });
-      return versionOf(row);
+      await tx.$queryRaw`SELECT id FROM "Course" WHERE id=${offering.courseId} FOR UPDATE`;
+      const previous = await tx.learningHubLibraryVersion.findFirst({ where: { courseId: offering.courseId,
+        courseSpecId: offering.courseSpec.id, weekId: input.weekId }, orderBy: { version: "desc" } });
+      if ((previous?.version ?? 0) !== input.expectedVersion) throw new PortalConflictError("Library changed. Reload before creating a version.");
+      const row = await tx.learningHubLibraryVersion.create({ data: { courseId: offering.courseId, courseSpecId: offering.courseSpec.id, weekId: input.weekId,
+        version: input.expectedVersion + 1, content: input.content as Prisma.InputJsonValue, createdById: user.id },
+        include: { week: { select: { week: true, topic: true } } } });
+      return libraryVersionOf(row);
+    });
+  },
+
+  async publishBatch(user: AuthUser, offeringId: string, input: PublishLearningHubBatchInput): Promise<LearningHubVersion[]> {
+    return prisma.$transaction(async (tx) => {
+      // Lock all involved offerings in stable order; authorize every destination before writing.
+      const ids = [...new Set([offeringId, ...input.targets.map((t) => t.offeringId)])].sort();
+      const scopes = new Map<string, Scope>();
+      for (const id of ids) {
+        const offering = await scope(tx, id, true);
+        authorizeStaff(user, offering);
+        scopes.set(id, offering);
+      }
+      const anchor = scopes.get(offeringId)!;
+      const library = await libraryRow(tx, anchor, input.libraryVersionId);
+      const content = LearningHubLessonContentSchema.parse(library.content);
+      const publications: LearningHubVersion[] = [];
+      for (const target of input.targets) {
+        const offering = scopes.get(target.offeringId)!;
+        if (offering.courseId !== anchor.courseId) throw new PortalNotFoundError("Target is outside the library course");
+        assertWeek(offering, target.weekId);
+        const previous = await latest(tx, offering, target.weekId);
+        if ((previous?.version ?? 0) !== target.expectedVersion) throw new PortalConflictError("A class publication changed. Reload all targets.");
+        const opensAt = new Date(target.schedule.opensAt);
+        const readinessDueAt = new Date(target.schedule.readinessDueAt);
+        const practiceDueAt = new Date(target.schedule.practiceDueAt);
+        if (!(opensAt < readinessDueAt && readinessDueAt < practiceDueAt && readinessDueAt > new Date()))
+          throw new PortalConflictError("Select increasing schedule times with a future readiness deadline");
+        if (previous && windowsOverlap(previous.practiceDueAt, opensAt))
+          throw new PortalConflictError("A class already has an overlapping publication window");
+        const row = await tx.learningHubLesson.create({ data: { offeringId: offering.id, courseSpecId: offering.courseSpec.id, weekId: target.weekId,
+          version: target.expectedVersion + 1, content: content as Prisma.InputJsonValue, publishedById: user.id,
+          libraryVersionId: library.id, opensAt, readinessDueAt, practiceDueAt } });
+        publications.push(versionOf(row));
+      }
+      return publications;
     });
   },
 

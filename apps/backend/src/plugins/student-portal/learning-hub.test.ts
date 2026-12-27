@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { LearningHubLessonContentSchema, PublishLearningHubLessonSchema, SubmitLearningHubPracticeSchema, SubmitLearningHubReadinessSchema } from "@dse-pms/shared-types";
-import { pilotEnabled, scoreReadiness, studentContent } from "./learning-hub-service.ts";
+import { LearningHubScheduleSchema, PublishLearningHubBatchSchema, LearningHubLessonContentSchema, PublishLearningHubLessonSchema, SubmitLearningHubPracticeSchema, SubmitLearningHubReadinessSchema } from "@dse-pms/shared-types";
+import { pilotEnabled, scoreReadiness, studentContent, isSubmissionOpen, windowsOverlap } from "./learning-hub-service.ts";
 
 const content = LearningHubLessonContentSchema.parse({
   title: "Synthetic lesson", preparation: "Prepare", inClass: "Practice", task: "Reflect",
@@ -35,5 +35,35 @@ describe("Learning Hub formative boundary", () => {
     expect(SubmitLearningHubPracticeSchema.safeParse({html:" ",css:"",js:"",reflection:"Reflection"}).success).toBe(false);
     expect(PublishLearningHubLessonSchema.safeParse({weekId:"week-a",expectedVersion:0,reviewed:false,content}).success).toBe(false);
     expect(PublishLearningHubLessonSchema.safeParse({weekId:"week-a",expectedVersion:0,reviewed:true,content}).success).toBe(true);
+  });
+});
+
+describe("Shared multi-class library publications", () => {
+  const schedule = { opensAt: "2027-01-01T00:00:00.000Z", readinessDueAt: "2027-01-02T00:00:00.000Z", practiceDueAt: "2027-01-03T00:00:00.000Z" };
+  const target = { offeringId:"class-a", weekId:"week-1", expectedVersion:0, schedule };
+  const batch = { libraryVersionId:"library-1", reviewed:true, targets:[target, {...target, offeringId:"class-b", weekId:"week-2"}] };
+  test("opt-in supports multiple exact IDs and explicit all without substring match", () => {
+    expect(pilotEnabled("class-a", "class-b, class-a")).toBe(true);
+    expect(pilotEnabled("class", "class-b, class-a")).toBe(false);
+    expect(pilotEnabled("class-a", "*")).toBe(true);
+    expect(pilotEnabled("class-a", " ")).toBe(false);
+  });
+  test("requires independent increasing schedules, explicit review and distinct destinations", () => {
+    expect(PublishLearningHubBatchSchema.safeParse(batch).success).toBe(true);
+    expect(PublishLearningHubBatchSchema.safeParse({...batch, reviewed:false}).success).toBe(false);
+    expect(PublishLearningHubBatchSchema.safeParse({...batch, targets:[target,target]}).success).toBe(false);
+    expect(PublishLearningHubBatchSchema.safeParse({...batch,targets:[{...target, expectedVersion:-1}]}).success).toBe(false);
+    expect(LearningHubScheduleSchema.safeParse({...schedule, readinessDueAt:schedule.opensAt}).success).toBe(false);
+    expect(LearningHubScheduleSchema.safeParse({...schedule, opensAt:"2027-01-01T07:00"}).success).toBe(false);
+    expect(PublishLearningHubBatchSchema.safeParse({...batch,targets:[{...target,content:{}}]}).success).toBe(false);
+  });
+  test("deadline exclusive, future opens hidden, earlier windows never overlap", () => {
+    const opens = new Date(schedule.opensAt), due = new Date(schedule.readinessDueAt);
+    expect(isSubmissionOpen(opens,due,new Date(opens.getTime()-1))).toBe(false);
+    expect(isSubmissionOpen(opens,due,opens)).toBe(true);
+    expect(isSubmissionOpen(opens,due,due)).toBe(false);
+    expect(windowsOverlap(due, new Date(due.getTime()-1))).toBe(true);
+    expect(windowsOverlap(due,due)).toBe(false);
+    expect(isSubmissionOpen(null,null,due)).toBe(true);
   });
 });

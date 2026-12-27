@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import {
-  PublishLearningHubLessonSchema, SubmitLearningHubReadinessSchema,
+  CreateLearningHubLibraryVersionSchema, PublishLearningHubBatchSchema, SubmitLearningHubReadinessSchema,
   SubmitLearningHubPracticeSchema, SubmitLearningHubFeedbackSchema,
 } from "@dse-pms/shared-types";
 import { requireAuth } from "../../core/auth/middleware.ts";
@@ -44,10 +44,20 @@ export function createLearningHubRouter(): Router {
     try { res.json(await learningHubService.staffIndex(req.user!, req.params.offeringId!)); }
     catch (error) { fail(res, error); }
   });
-  router.post(staffPath + "/lessons", requireAuth, requirePermission("courses:write"), async (req, res) => {
-    const parsed = PublishLearningHubLessonSchema.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: "Review the lesson and provide five valid questions, each with four distinct options" });
-    try { res.status(201).json(await learningHubService.publish(req.user!, req.params.offeringId!, parsed.data)); }
+  router.get(staffPath + "/library/:versionId", requireAuth, requirePermission("courses:write"), async (req, res) => {
+    try { res.json(await learningHubService.libraryDetail(req.user!, req.params.offeringId!, req.params.versionId!)); }
+    catch (error) { fail(res, error); }
+  });
+  router.post(staffPath + "/library", requireAuth, requirePermission("courses:write"), async (req, res) => {
+    const parsed = CreateLearningHubLibraryVersionSchema.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Review the lesson and provide five valid questions" });
+    try { res.status(201).json(await learningHubService.createLibraryVersion(req.user!, req.params.offeringId!, parsed.data)); }
+    catch (error) { fail(res, error); }
+  });
+  router.post(staffPath + "/publications", requireAuth, requirePermission("courses:write"), async (req, res) => {
+    const parsed = PublishLearningHubBatchSchema.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Select distinct classes, approved weeks and valid schedules, then confirm review" });
+    try { res.status(201).json(await learningHubService.publishBatch(req.user!, req.params.offeringId!, parsed.data)); }
     catch (error) { fail(res, error); }
   });
   router.get(staffPath + "/lessons/:lessonId", requireAuth, requirePermission("courses:write"), async (req, res) => {

@@ -16,6 +16,27 @@ export const PublishLearningHubLessonSchema = z.object({
   weekId: Id, expectedVersion: z.number().int().min(0),
   reviewed: z.literal(true), content: LearningHubLessonContentSchema,
 }).strict();
+// Reusable lesson versions use the same review contract as the original authoring flow.
+export const CreateLearningHubLibraryVersionSchema = PublishLearningHubLessonSchema;
+const DateTime = z.string().datetime();
+export const LearningHubScheduleSchema = z.object({
+  opensAt: DateTime, readinessDueAt: DateTime, practiceDueAt: DateTime,
+}).strict().refine((v) => Date.parse(v.opensAt) < Date.parse(v.readinessDueAt) &&
+  Date.parse(v.readinessDueAt) < Date.parse(v.practiceDueAt), "Opening, readiness and practice deadlines must increase");
+export const PublishLearningHubBatchSchema = z.object({
+  libraryVersionId: Id, reviewed: z.literal(true),
+  targets: z.array(z.object({ offeringId: Id, weekId: Id, expectedVersion: z.number().int().min(0),
+    schedule: LearningHubScheduleSchema }).strict()).min(1).max(30),
+}).strict().refine((v) => new Set(v.targets.map((t) => t.offeringId)).size === v.targets.length, "Select each class once");
+export type PublishLearningHubBatchInput = z.infer<typeof PublishLearningHubBatchSchema>;
+export type LearningHubSchedule = z.infer<typeof LearningHubScheduleSchema>;
+export type LearningHubLibraryVersion = { id: string; courseSpecId: string; weekId: string; week: number; topic: string; version: number; title: string; createdAt: string };
+export type LearningHubLibraryDetail = LearningHubLibraryVersion & { content: LearningHubLessonContent };
+export type LearningHubPublicationTarget = { offeringId: string; term: string; sectionCode: string; courseSpecId: string; weeks: Array<{id: string; week: number; topic: string; latestVersion: number}> };
+export const learningHubOfferingEnabled = (offeringId: string, configured?: string): boolean => {
+  const ids = (configured ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+  return ids.includes("*") || ids.includes(offeringId);
+};
 export const SubmitLearningHubReadinessSchema = z.object({
   answers: z.array(z.number().int().min(0).max(3)).length(5),
   note: z.string().trim().max(1000).default(""),
@@ -34,7 +55,7 @@ export type SubmitLearningHubFeedbackInput = z.infer<typeof SubmitLearningHubFee
 export type LearningHubStudentContent = Omit<LearningHubLessonContent, "questions"> & {
   questions: Array<Pick<LearningHubLessonContent["questions"][number], "prompt" | "options" | "concept">>;
 };
-export type LearningHubVersion = { id: string; weekId: string; version: number; title: string; publishedAt: string };
+export type LearningHubVersion = { id: string; weekId: string; version: number; title: string; publishedAt: string; libraryVersionId: string | null; schedule: LearningHubSchedule | null };
 export type LearningHubReadinessReceipt = { score: number; total: 5; note: string; submittedAt: string; results: Array<{ correct: boolean; explanation: string }> };
 export type LearningHubPracticeReceipt = { id: string; submittedAt: string; feedback: string | null };
 export type LearningHubStudentWeek = {
@@ -45,6 +66,8 @@ export type LearningHubStudentWeek = {
 export type LearningHubStaffIndex = {
   weeks: Array<{ id: string; week: number; topic: string }>;
   versions: LearningHubVersion[];
+  library: LearningHubLibraryVersion[];
+  targets: LearningHubPublicationTarget[];
 };
 export type LearningHubStaffRoster = {
   lesson: LearningHubVersion;

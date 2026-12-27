@@ -381,6 +381,7 @@ model User {
   createdAt          DateTime @default(now())
   mustChangePassword Boolean  @default(false)
 
+  learningHubLibraryCreated LearningHubLibraryVersion[] @relation("LearningHubLibraryAuthor")
   learningHubLessonsPublished LearningHubLesson[] @relation("LearningHubPublisher")
   learningHubFeedbackCreated LearningHubFeedback[] @relation("LearningHubFeedbackActor")
   coursesLed                         Course[]                                  @relation("CourseLecturer")
@@ -2113,6 +2114,7 @@ model Course {
   programme     Programme   @relation(fields: [programmeId], references: [id], onDelete: Restrict)
   createdAt     DateTime    @default(now())
 
+  learningHubLibrary LearningHubLibraryVersion[]
   offerings                Offering[]
   specs                    CourseSpec[]
   curriculumPlacements     ProgrammeCurriculumCourse[]
@@ -2428,6 +2430,7 @@ model CourseSpecWeek {
   assessment                String     @default("")
 
   learningHubLessons LearningHubLesson[]
+  learningHubLibrary LearningHubLibraryVersion[]
 
   @@id([courseSpecId, id])
 
@@ -3685,6 +3688,25 @@ model DseNewsMedia {
 // Formative-only, append-only pilot records. Enrollment IDs are historical
 // snapshots rather than foreign keys so roster correction cannot rewrite them.
 // Insert triggers verify live enrollment/lesson scope; application enforces auth.
+// Course-level reviewed content, reused by independently scheduled offering publications.
+model LearningHubLibraryVersion {
+  id String @id @default(uuid())
+  courseId String
+  course Course @relation(fields: [courseId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  courseSpecId String
+  weekId String
+  week CourseSpecWeek @relation(fields: [courseSpecId, weekId], references: [courseSpecId, id], onDelete: Restrict, onUpdate: Restrict)
+  version Int
+  content Json
+  createdById String
+  createdBy User @relation("LearningHubLibraryAuthor", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdAt DateTime @default(now())
+  publications LearningHubLesson[]
+  @@unique([courseId, courseSpecId, weekId, version], map: "learning_hub_library_version_key")
+  @@index([courseSpecId, weekId], map: "learning_hub_library_week_idx")
+  @@index([createdById], map: "learning_hub_library_author_idx")
+}
+
 model LearningHubLesson {
   id String @id @default(uuid())
   offeringId String
@@ -3697,11 +3719,17 @@ model LearningHubLesson {
   publishedById String
   publishedBy User @relation("LearningHubPublisher", fields: [publishedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   publishedAt DateTime @default(now())
+  libraryVersionId String?
+  libraryVersion LearningHubLibraryVersion? @relation(fields: [libraryVersionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  opensAt DateTime?
+  readinessDueAt DateTime?
+  practiceDueAt DateTime?
   readiness LearningHubReadiness[]
   submissions LearningHubSubmission[]
   @@unique([offeringId, courseSpecId, weekId, version], map: "learning_hub_lesson_version_key")
   @@index([courseSpecId, weekId], map: "learning_hub_lesson_week_idx")
   @@index([publishedById], map: "learning_hub_lesson_publisher_idx")
+  @@index([libraryVersionId], map: "learning_hub_lesson_library_idx")
 }
 
 model LearningHubReadiness {

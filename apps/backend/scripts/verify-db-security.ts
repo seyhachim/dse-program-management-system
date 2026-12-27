@@ -82,6 +82,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "CourseSpecDocumentThemeAuditEvent",
   "Offering",
   "OfferingActivity",
+  "LearningHubLibraryVersion",
   "LearningHubLesson",
   "LearningHubReadiness",
   "LearningHubSubmission",

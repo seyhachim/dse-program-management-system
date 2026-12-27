@@ -1,11 +1,11 @@
-import type { PortalCourseDetail } from "@dse-pms/shared-types";
+import { learningHubOfferingEnabled, type PortalCourseDetail } from "@dse-pms/shared-types";
 
 type PilotCourse = Pick<PortalCourseDetail, "offeringId" | "code" | "lifecycle" | "specAvailable" | "weeks">;
 
 /** A deployment opt-in, not an authorization check. The caller must use the
  * existing authenticated, enrollment-scoped Student Portal course response. */
 export function canShowLearningHubPilot(course: PilotCourse, configuredOfferingId?: string): boolean {
-  return Boolean(configuredOfferingId && configuredOfferingId === course.offeringId &&
+  return Boolean(learningHubOfferingEnabled(course.offeringId, configuredOfferingId) &&
     course.code === "WEF201" && course.lifecycle === "current" &&
     course.specAvailable && course.weeks.length > 0);
 }

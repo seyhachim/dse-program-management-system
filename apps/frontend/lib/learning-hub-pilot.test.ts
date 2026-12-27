@@ -11,6 +11,9 @@ describe("learning hub pilot", () => {
     expect(canShowLearningHubPilot({ ...course, specAvailable: false }, "pilot")).toBe(false);
     expect(canShowLearningHubPilot({ ...course, weeks: [] }, "pilot")).toBe(false);
     expect(canShowLearningHubPilot(course, "pilot")).toBe(true);
+    expect(canShowLearningHubPilot(course, "other,pilot")).toBe(true);
+    expect(canShowLearningHubPilot(course, "*")).toBe(true);
+    expect(canShowLearningHubPilot({ ...course, code: "TSA301" }, "*")).toBe(false);
   });
   test("uses restrictive resource policies and escapes closing tags in CSS and JS", () => {
     const preview = makePracticePreview("<h1>Practice</h1>", "</STYLE><p>test", 'const s = "</script>";');

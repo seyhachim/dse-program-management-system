@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PublishLearningHubLessonSchema, type LearningHubLessonContent, type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission } from "@dse-pms/shared-types";
+import { CreateLearningHubLibraryVersionSchema, PublishLearningHubBatchSchema, type LearningHubLibraryDetail, type LearningHubLessonContent, type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission } from "@dse-pms/shared-types";
 import { Button } from "@dse-pms/ui";
 import { learningHubApi } from "@/lib/learning-hub-api";
 const errorText = (reason: unknown) => reason instanceof Error ? reason.message : "Learning Hub request failed";
@@ -19,7 +19,7 @@ export function LearningHubPanel({ offeringId }: { offeringId: string }) {
   const [index, setIndex] = useState<LearningHubStaffIndex | null>(null);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [view, setView] = useState<"roster" | "publish">("roster");
+  const [view, setView] = useState<"roster" | "author" | "publish">("roster");
   useEffect(() => {
     let live = true;
     learningHubApi.index(offeringId).then((result) => { if (live) { setIndex(result); setError(""); } }).catch((reason: unknown) => { if (live) setError(errorText(reason)); });
@@ -29,8 +29,8 @@ export function LearningHubPanel({ offeringId }: { offeringId: string }) {
   if (!index) return <p role="status" className="text-sm">Loading Learning Hub…</p>;
   return <section className="space-y-4 rounded-xl border border-border bg-card p-4">
     <h3 className="text-lg font-semibold">Interactive Learning Hub</h3><p className="text-sm text-muted-foreground">Formative pilot only. These records are separate from official assessment results, attendance and CLO attainment.</p>
-    <div className="flex flex-wrap gap-2"><Button variant={view === "roster" ? "default" : "outline"} onClick={() => setView("roster")}>Readiness and submissions</Button><Button variant={view === "publish" ? "default" : "outline"} onClick={() => setView("publish")}>Publish reviewed lesson</Button></div>
-    {view === "publish" ? <PublishForm offeringId={offeringId} index={index} onPublished={() => { setView("roster"); setIndex(null); setRefresh((n) => n + 1); }} /> : <RosterWorkspace offeringId={offeringId} index={index} />}
+    <div className="flex flex-wrap gap-2"><Button variant={view === "roster" ? "default" : "outline"} onClick={() => setView("roster")}>Readiness and submissions</Button><Button variant={view === "author" ? "default" : "outline"} onClick={() => setView("author")}>Create library version</Button><Button variant={view === "publish" ? "default" : "outline"} onClick={() => setView("publish")}>Publish to classes</Button></div>
+    {view === "author" ? <PublishForm offeringId={offeringId} index={index} onPublished={() => { setView("publish"); setIndex(null); setRefresh((n) => n + 1); }} /> : view === "publish" ? <LibraryWorkspace offeringId={offeringId} index={index} onPublished={() => { setView("roster"); setIndex(null); setRefresh((n) => n + 1); }} /> : <RosterWorkspace offeringId={offeringId} index={index} />}
   </section>;
 }
 
@@ -40,7 +40,15 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const version = Math.max(0, ...index.versions.filter((v) => v.weekId === weekId).map((v) => v.version));
+  const [copyId, setCopyId] = useState("");
+  const anchorSpec = index.targets.find((t) => t.offeringId === offeringId)?.courseSpecId;
+  const version = Math.max(0, ...index.library.filter((v) => v.weekId === weekId && v.courseSpecId === anchorSpec).map((v) => v.version));
+  const copy = async () => {
+    if (!copyId || busy) return;
+    setBusy(true); setError(""); setReviewed(false);
+    try { const selected = await learningHubApi.libraryDetail(offeringId, copyId); setContent(selected.content); }
+    catch (reason) { setError(errorText(reason)); } finally { setBusy(false); }
+  };
   const changeQuestion = (i: number, patch: Partial<LearningHubLessonContent["questions"][number]>) => {
     setReviewed(false);
     setContent((old) => ({ ...old, questions: old.questions.map((q, j) => i === j ? { ...q, ...patch } : q) }));
@@ -50,15 +58,16 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
   };
   const publish = async () => {
     setError("");
-    const parsed = PublishLearningHubLessonSchema.safeParse({ weekId, expectedVersion: version, reviewed, content });
+    const parsed = CreateLearningHubLibraryVersionSchema.safeParse({ weekId, expectedVersion: version, reviewed, content });
     if (!parsed.success) { setError(parsed.error.issues.map((i) => i.path.join(".") + ": " + i.message).join("; ")); return; }
     setBusy(true);
-    try { await learningHubApi.publish(offeringId, parsed.data); onPublished(); }
+    try { await learningHubApi.createLibrary(offeringId, parsed.data); onPublished(); }
     catch (reason) { setError(errorText(reason)); } finally { setBusy(false); }
   };
-  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Choose an exact approved week. Review the actual content before publishing an immutable version. This simple authoring form has no draft autosave.</p>
+  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Create shared content once. Save an immutable reviewed library version; students cannot see it until it is published to their class.</p>
     <label className="block space-y-1 text-sm font-medium">Approved teaching week<select value={weekId} onChange={(e) => { setWeekId(e.target.value); setReviewed(false); }} className={inputClass}>{index.weeks.map((w) => <option key={w.id} value={w.id}>Week {w.week} · {w.topic}</option>)}</select></label>
-    <p className="text-sm">Publishing version {version + 1}. Earlier submissions remain attached to their original version.</p>
+    <p className="text-sm">Library version {version + 1} for this approved week. Earlier published versions remain unchanged.</p>
+    {index.library.length > 0 && <div className="flex flex-wrap gap-2"><select aria-label="Copy existing library version" className={inputClass} value={copyId} onChange={(e) => setCopyId(e.target.value)}><option value="">Start from existing content (optional)</option>{index.library.map((v) => <option key={v.id} value={v.id}>{v.title} · Week {v.week} · v{v.version}</option>)}</select><Button variant="outline" disabled={!copyId || busy} onClick={copy}>Load content for editing</Button></div>}
     <Field label="Lesson title" value={content.title} maxLength={160} onChange={(v) => change("title", v)} />
     <Field label="Preparation / concept explanation" multiline value={content.preparation} maxLength={3000} onChange={(v) => change("preparation", v)} />
     <Field label="In-class activities" multiline value={content.inClass} maxLength={3000} onChange={(v) => change("inClass", v)} />
@@ -72,16 +81,83 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
       <label className="block space-y-1 text-sm font-medium">Correct answer<select value={q.correct} className={inputClass} onChange={(e) => changeQuestion(i, { correct: Number(e.target.value) })}>{q.options.map((_, j) => <option key={j} value={j}>Option {j + 1}</option>)}</select></label>
       <Field label="Explanation after submission" multiline value={q.explanation} maxLength={500} onChange={(v) => changeQuestion(i, { explanation: v })} />
     </details>)}
-    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} /><span>I reviewed this lesson against the selected approved week and confirm it is formative only. Publish an immutable version for enrolled students.</span></label>
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} /><span>I reviewed this lesson against the selected approved week and confirm it is formative only. Save an immutable library version, not yet visible to students.</span></label>
     {error && <p role="alert" className="break-words rounded-lg border border-border p-3 text-sm">{error}</p>}
-    <Button disabled={busy || !reviewed || !weekId} onClick={publish}>{busy ? "Publishing…" : "Publish lesson version"}</Button>
+    <Button disabled={busy || !reviewed || !weekId} onClick={publish}>{busy ? "Saving…" : "Save reviewed library version"}</Button>
+  </div>;
+}
+
+type TargetDraft = { selected: boolean; weekId: string; opensAt: string; readinessDueAt: string; practiceDueAt: string };
+const blankTarget = (): TargetDraft => ({ selected: false, weekId: "", opensAt: "", readinessDueAt: "", practiceDueAt: "" });
+
+function LibraryWorkspace({ offeringId, index, onPublished }: { offeringId: string; index: LearningHubStaffIndex; onPublished: () => void }) {
+  const [id, setId] = useState(index.library[0]?.id ?? "");
+  if (!index.library.length) return <p className="text-sm text-muted-foreground">Create a reviewed library version first.</p>;
+  return <div className="space-y-4">
+    <label className="block space-y-1 text-sm font-medium">Shared lesson version<select className={inputClass} value={id} onChange={(e) => setId(e.target.value)}>{index.library.map((v) => <option key={v.id} value={v.id}>{v.title} · source Week {v.week} · v{v.version} · {v.createdAt.slice(0,10)}</option>)}</select></label>
+    <BatchPublisher key={id} offeringId={offeringId} index={index} libraryId={id} onPublished={onPublished} />
+  </div>;
+}
+
+function BatchPublisher({ offeringId, index, libraryId, onPublished }: { offeringId: string; index: LearningHubStaffIndex; libraryId: string; onPublished: () => void }) {
+  const [detail, setDetail] = useState<LearningHubLibraryDetail | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, TargetDraft>>({});
+  const [reviewed, setReviewed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    learningHubApi.libraryDetail(offeringId, libraryId).then((d) => { if (live) setDetail(d); }).catch((reason: unknown) => { if (live) setError(errorText(reason)); });
+    return () => { live = false; };
+  }, [offeringId, libraryId]);
+  const update = (id: string, patch: Partial<TargetDraft>) => {
+    setReviewed(false); setDrafts((old) => ({ ...old, [id]: { ...(old[id] ?? blankTarget()), ...patch } }));
+  };
+  const selected = index.targets.filter((t) => drafts[t.offeringId]?.selected);
+  const publish = async () => {
+    if (busy || !detail || !reviewed) return;
+    setError("");
+    const targets = selected.map((t) => {
+      const draft = drafts[t.offeringId]!;
+      const week = t.weeks.find((w) => w.id === draft.weekId);
+      const iso = (value: string) => { const d = new Date(value); return Number.isFinite(d.getTime()) ? d.toISOString() : ""; };
+      return { offeringId: t.offeringId, weekId: draft.weekId, expectedVersion: week?.latestVersion ?? 0,
+        schedule: { opensAt: iso(draft.opensAt), readinessDueAt: iso(draft.readinessDueAt), practiceDueAt: iso(draft.practiceDueAt) } };
+    });
+    const parsed = PublishLearningHubBatchSchema.safeParse({ libraryVersionId: libraryId, targets, reviewed });
+    if (!parsed.success) { setError("Choose a week and increasing opening, readiness and practice times for every selected class."); return; }
+    setBusy(true);
+    try { await learningHubApi.publishBatch(offeringId, parsed.data); onPublished(); }
+    catch (reason) { setError(errorText(reason)); } finally { setBusy(false); }
+  };
+  return <div className="space-y-4">
+    {detail && <details className="rounded-lg border border-border p-3"><summary className="font-medium cursor-pointer">Review source lesson and answer key (staff only)</summary><div className="space-y-2 break-words text-sm">
+      <p>{detail.title} — source Week {detail.week}: {detail.topic}</p>
+      <p className="whitespace-pre-wrap">{detail.content.preparation}</p><p className="whitespace-pre-wrap">{detail.content.inClass}</p><p className="whitespace-pre-wrap">{detail.content.task}</p>
+      {(["html","css","js"] as const).map((k) => <pre key={k} className="whitespace-pre-wrap break-words">{detail.content.starter[k]}</pre>)}
+      {detail.content.questions.map((q,i) => <p key={i}>{q.prompt} — {q.options[q.correct]} ({q.explanation})</p>)}
+    </div></details>}
+    <p className="text-sm text-muted-foreground">Select each authorized class and its exact approved week. Enter dates in your browser’s local time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}); saved times are absolute. Deadlines are exclusive. New versions cannot overlap existing scheduled practice windows.</p>
+    {index.targets.map((target) => {
+      const draft = drafts[target.offeringId] ?? blankTarget();
+      return <div key={target.offeringId} className="space-y-3 rounded-xl border border-border p-3">
+        <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={draft.selected} disabled={busy} onChange={(e) => update(target.offeringId, { selected: e.target.checked })} />{target.term} · {target.sectionCode}</label>
+        {draft.selected && <><label className="block space-y-1 text-sm">Approved destination week<select className={inputClass} value={draft.weekId} onChange={(e) => update(target.offeringId, { weekId: e.target.value })}><option value="">Choose week explicitly</option>{target.weeks.map((w) => <option key={w.id} value={w.id}>Week {w.week} · {w.topic} (next publication v{w.latestVersion + 1})</option>)}</select></label>
+          {detail && detail.courseSpecId !== target.courseSpecId && <p className="text-sm text-muted-foreground">Different approved specification version: verify learning alignment explicitly before publishing.</p>}
+          <div className="grid gap-2 md:grid-cols-3">{([["opensAt","Opens"],["readinessDueAt","Readiness closes"],["practiceDueAt","Practice closes"]] as const).map(([key,label]) => <label key={key} className="block space-y-1 text-sm">{label}<input type="datetime-local" className={inputClass} value={draft[key]} onChange={(e) => update(target.offeringId, { [key]: e.target.value })} /></label>)}</div>
+        </>}
+      </div>;
+    })}
+    <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={!detail || busy} onChange={(e) => setReviewed(e.target.checked)} /><span>I reviewed the shared lesson, each destination's approved weekly plan and student learning time, and each class deadline. This is formative, not official grading.</span></label>
+    {error && <p role="alert" className="break-words text-sm">{error}</p>}
+    <Button disabled={!detail || !selected.length || !reviewed || busy} onClick={publish}>{busy ? "Publishing…" : "Publish to " + selected.length + " selected classes"}</Button>
   </div>;
 }
 
 function RosterWorkspace({ offeringId, index }: { offeringId: string; index: LearningHubStaffIndex }) {
   const [lessonId, setLessonId] = useState(index.versions[0]?.id ?? "");
   if (!index.versions.length) return <p className="text-sm text-muted-foreground">No interactive lesson is published. Publish a reviewed lesson to see student progress.</p>;
-  return <div className="space-y-3"><label className="block space-y-1 text-sm font-medium">Lesson version<select className={inputClass} value={lessonId} onChange={(e) => setLessonId(e.target.value)}>{index.versions.map((v) => <option key={v.id} value={v.id}>Week {index.weeks.find((w) => w.id === v.weekId)?.week} · {v.title} · v{v.version}</option>)}</select></label><Roster key={lessonId} offeringId={offeringId} lessonId={lessonId} /></div>;
+  return <div className="space-y-3"><label className="block space-y-1 text-sm font-medium">Lesson version<select className={inputClass} value={lessonId} onChange={(e) => setLessonId(e.target.value)}>{index.versions.map((v) => <option key={v.id} value={v.id}>Week {index.weeks.find((w) => w.id === v.weekId)?.week} · {v.title} · v{v.version}{v.schedule ? " · Opens " + new Date(v.schedule.opensAt).toLocaleString() : ""}</option>)}</select></label><Roster key={lessonId} offeringId={offeringId} lessonId={lessonId} /></div>;
 }
 
 function Roster({ offeringId, lessonId }: { offeringId: string; lessonId: string }) {
@@ -99,6 +175,7 @@ function Roster({ offeringId, lessonId }: { offeringId: string; lessonId: string
   const ready = data.rows.filter((r) => r.readiness !== null), submitted = data.rows.filter((r) => r.submission !== null);
   const avg = ready.length ? Math.round(ready.reduce((n, r) => n + r.readiness!.score, 0) / ready.length * 20) : null;
   return <div className="space-y-4">
+    {data.lesson.schedule && <p className="text-sm text-muted-foreground">Opens {new Date(data.lesson.schedule.opensAt).toLocaleString()} · Readiness closes {new Date(data.lesson.schedule.readinessDueAt).toLocaleString()} · Practice closes {new Date(data.lesson.schedule.practiceDueAt).toLocaleString()}</p>}
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[["Current roster", data.rows.length], ["Readiness recorded", ready.length], ["Practice submitted", submitted.length], ["Average readiness", avg === null ? "—" : avg + "%"]].map(([k, v]) => <div key={k} className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">{k}</p><p className="text-2xl font-semibold">{v}</p></div>)}</div>
     <div className="space-y-2"><h4 className="font-semibold">Question understanding</h4>{data.questions.map((q, i) => <div key={i} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-32">{q.concept}</span><progress className="min-w-20 flex-1" max={Math.max(1, q.answeredCount)} value={q.correctCount} /><span>{q.answeredCount ? q.correctCount + "/" + q.answeredCount : "No responses"}</span></div>)}</div>
     <p className="text-sm text-muted-foreground">Missing readiness is not zero. Counts use the current enrollment roster; earlier enrollment snapshots are preserved separately.</p>

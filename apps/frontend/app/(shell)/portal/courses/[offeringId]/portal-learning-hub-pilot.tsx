@@ -35,13 +35,17 @@ function WeekLoader({ offeringId, weekId }: { offeringId: string; weekId: string
   }, [offeringId, weekId, refresh]);
   if (error) return <div role="alert" className="space-y-2 rounded-lg border border-border p-4"><p className="text-sm">{error}</p><Button variant="outline" onClick={() => { setError(""); setData(null); setRefresh((n) => n + 1); }}>Retry</Button></div>;
   if (!data) return <p role="status" className="text-sm text-muted-foreground">Loading the published lesson…</p>;
-  if (!data.lesson) return <div className="rounded-lg bg-muted/40 p-4 text-sm">No interactive lesson has been published for this week. Follow the published plan and your lecturer’s instructions.</div>;
+  if (!data.lesson) return <div className="rounded-lg bg-muted/40 p-4 text-sm">No interactive lesson is available for this week yet (not published or not open). Follow the published plan and your lecturer’s instructions.</div>;
   return <PublishedLesson key={data.lesson.id} offeringId={offeringId} data={data} onChange={setData} onReload={() => { setData(null); setRefresh((n) => n + 1); }} />;
 }
 
 function PublishedLesson({ offeringId, data, onChange, onReload }: { offeringId: string; data: LearningHubStudentWeek; onChange: (value: LearningHubStudentWeek) => void; onReload: () => void }) {
   const lesson = data.lesson!;
   const content = lesson.content;
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
+  const readinessClosed = Boolean(lesson.schedule && clock >= Date.parse(lesson.schedule.readinessDueAt));
+  const practiceClosed = Boolean(lesson.schedule && clock >= Date.parse(lesson.schedule.practiceDueAt));
   const [phase, setPhase] = useState<(typeof phases)[number]>("Before class");
   const [code, setCode] = useState(content.starter);
   const [editor, setEditor] = useState<"html" | "css" | "js">("html");
@@ -53,19 +57,20 @@ function PublishedLesson({ offeringId, data, onChange, onReload }: { offeringId:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const readiness = async () => {
-    if (answers.some((x) => x === null) || busy || data.readiness) return;
+    if (answers.some((x) => x === null) || busy || data.readiness || readinessClosed) return;
     setBusy(true); setError("");
     try { const receipt = await learningHubApi.readiness(offeringId, lesson.id, { answers: answers.map((x) => x!), note }); onChange({ ...data, readiness: receipt }); }
     catch (reason) { setError(failure(reason)); } finally { setBusy(false); }
   };
   const submit = async () => {
-    if (busy || data.submission || !data.readiness || !reflection.trim()) return;
+    if (busy || data.submission || !data.readiness || !reflection.trim() || practiceClosed) return;
     setBusy(true); setError("");
     try { const receipt = await learningHubApi.submit(offeringId, lesson.id, { ...code, reflection }); onChange({ ...data, submission: receipt }); }
     catch (reason) { setError(failure(reason)); } finally { setBusy(false); }
   };
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="text-lg font-semibold">{content.title}</h4><p className="text-sm text-muted-foreground">Lesson version {lesson.version}</p></div><Button variant="outline" disabled={busy} onClick={onReload}>Reload saved progress</Button></div>
+    {lesson.schedule && <div className="rounded-lg bg-muted/40 p-3 text-sm"><p>Readiness closes: {new Date(lesson.schedule.readinessDueAt).toLocaleString()}</p><p>Practice closes: {new Date(lesson.schedule.practiceDueAt).toLocaleString()}</p><p className="text-xs text-muted-foreground">Times shown in your device time zone. The server enforces deadlines.</p></div>}
     <div className="grid gap-2 sm:grid-cols-3" aria-label="Flipped classroom stages">{phases.map((item) => <Button key={item} variant={item === phase ? "default" : "outline"} aria-pressed={item === phase} disabled={busy} onClick={() => setPhase(item)}>{item}</Button>)}</div>
     {error && <div role="alert" className="rounded-lg border border-border p-3 text-sm">{error} <span className="text-muted-foreground">If the lesson changed, reload saved progress.</span></div>}
     {phase === "Before class" && <div className="space-y-3">
@@ -74,7 +79,7 @@ function PublishedLesson({ offeringId, data, onChange, onReload }: { offeringId:
       {data.readiness ? <div className="space-y-2 rounded-xl bg-muted/40 p-4"><p role="status" className="font-semibold">Recorded: {data.readiness.score}/5</p><p className="text-sm">Submitted {new Date(data.readiness.submittedAt).toLocaleString()}</p>{content.questions.map((q, i) => <div key={i} className="rounded-lg bg-card p-3 text-sm"><strong>{q.prompt}</strong><p>{data.readiness!.results[i]?.correct ? "Correct" : "Review"}: {data.readiness!.results[i]?.explanation}</p></div>)}<p className="text-sm">Question: {data.readiness.note || "None"}</p></div> : <>
         {content.questions.map((q, i) => <fieldset key={i} className="rounded-xl border border-border p-3"><legend className="px-1 text-sm font-medium">{i + 1}. {q.prompt}</legend>{q.options.map((opt, j) => <label key={j} className="flex items-center gap-2 p-2 text-sm"><input type="radio" name={"readiness-" + i} checked={answers[i] === j} disabled={busy} onChange={() => setAnswers((old) => old.map((a, idx) => idx === i ? j : a))} />{opt}</label>)}</fieldset>)}
         <label htmlFor="ilh-note" className="text-sm font-medium">Question or difficulty (optional)</label><textarea id="ilh-note" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} className="min-h-24 w-full rounded-lg border border-border bg-background p-3 text-sm" />
-        <p className="text-sm text-muted-foreground">One recorded readiness response per lesson version. Review your answers before submitting.</p><Button disabled={busy || answers.some((x) => x === null)} onClick={readiness}>{busy ? "Saving…" : "Submit readiness"}</Button>
+        <p className="text-sm text-muted-foreground">One recorded readiness response per lesson version. Review your answers before submitting.</p>{readinessClosed && <p role="status" className="text-sm">The readiness window has closed.</p>}<Button disabled={busy || readinessClosed || answers.some((x) => x === null)} onClick={readiness}>{busy ? "Saving…" : "Submit readiness"}</Button>
       </>}
     </div>}
     {phase === "During class" && <div className="space-y-2 rounded-xl border border-border p-4"><h4 className="font-semibold">Apply and collaborate</h4><p className="whitespace-pre-wrap break-words text-sm">{content.inClass}</p><p className="text-sm text-muted-foreground">Use the practice editor below to work on the challenge; this does not record attendance.</p></div>}
@@ -83,7 +88,7 @@ function PublishedLesson({ offeringId, data, onChange, onReload }: { offeringId:
         <p className="text-sm text-muted-foreground">Your current HTML, CSS and JavaScript will be included. Save your final version once; the lecturer can review it as text.</p>
         <label htmlFor="ilh-reflection" className="text-sm font-medium">Reflection</label><textarea id="ilh-reflection" maxLength={2000} value={reflection} onChange={(e) => setReflection(e.target.value)} className="min-h-28 w-full rounded-lg border border-border bg-background p-3 text-sm" />
         {!data.readiness && <p className="text-sm text-muted-foreground">Complete readiness for this lesson version before submitting practice.</p>}
-        <Button disabled={busy || !data.readiness || !reflection.trim() || !code.html.trim()} onClick={submit}>{busy ? "Saving…" : "Submit final practice"}</Button>
+        {practiceClosed && <p role="status" className="text-sm">The practice window has closed.</p>}<Button disabled={busy || practiceClosed || !data.readiness || !reflection.trim() || !code.html.trim()} onClick={submit}>{busy ? "Saving…" : "Submit final practice"}</Button>
       </>}
     </div>}
     <div className="space-y-2 rounded-xl border border-border p-3"><h4 className="font-semibold">Practice playground</h4><p className="text-sm whitespace-pre-wrap break-words">{content.task}</p>
