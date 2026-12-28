@@ -81,9 +81,15 @@ for (const width of [390, 1280]) {
     await date.fill(otherDate);
     await expect(date).toHaveValue(originalDate);
 
+    await page.getByRole("button", { name: "Semester Report", exact: true }).click();
+    await expect(page.getByText("Unsaved changes remain in the Daily Register. This view shows saved data only.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Saved semester attendance overview" })).toBeVisible();
+    await page.getByRole("button", { name: "Session History", exact: true }).click();
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("confirm"); await dialog.dismiss(); });
     await page.getByRole("button", { name: /Open register|^Open$/ }).first().click();
     await expect(date).toHaveValue(originalDate);
+    await page.getByRole("button", { name: "Daily Register", exact: true }).click();
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
 
     page.once("dialog", async (dialog) => { expect(dialog.type()).toBe("confirm"); await dialog.accept(); });
     await offering.selectOption(offeringIds[1]);
@@ -260,7 +266,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Start DSS301 M1 Roll Call" }).click();
     await expect(page.getByText("Private semester notes are unavailable. Attendance marking still works.").filter({ visible: true })).toBeVisible();
     await expect(page.locator('[data-testid="roll-call-semester-note"]:visible')).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Present", exact: false })).toBeEnabled();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Present", exact: false })).toBeEnabled();
     await context.close();
   });
 }
