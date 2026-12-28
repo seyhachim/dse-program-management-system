@@ -17,6 +17,8 @@ import { offeringsScheduledOnDate } from "./attendance-schedule";
 import { attendanceWeekOverview, selectableAttendanceWeeks } from "./attendance-week-progress";
 import { AttendanceWeekProgress } from "./attendance-week-progress-view";
 import { AttendanceSummary } from "./attendance-summary";
+import { filterAttendanceRegister, type AttendanceStatusFilter } from "./attendance-register-filter";
+import { AttendanceSemesterOverview } from "./attendance-semester-overview";
 import { SessionReconciliationControls } from "./session-reconciliation-controls";
 import { MOBILE_ATTENDANCE_LAYOUT } from "./mobile-attendance-layout";
 import { RollCallDialog } from "./roll-call-dialog";
@@ -26,6 +28,13 @@ import {
 } from "./roll-call-state";
 import { StudentRecheckDialog } from "./student-recheck-dialog";
 import { SemesterNoteButton, SemesterNoteEditor } from "./semester-note-editor";
+
+const ATTENDANCE_TABS = [
+  { key: "daily", label: "Daily Register" },
+  { key: "semester", label: "Semester Report" },
+  { key: "history", label: "Session History" },
+] as const;
+type AttendanceTab = typeof ATTENDANCE_TABS[number]["key"];
 
 const PENDING_VALUE = "__permission_pending__";
 
@@ -78,6 +87,8 @@ export function AttendanceClient() {
   const [showAdvancedRecheck, setShowAdvancedRecheck] = useState(false);
   const [recheckMode, setRecheckMode] = useState<"standard" | "late-arrival">("standard");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<AttendanceStatusFilter>("Total");
+  const [tab, setTab] = useState<AttendanceTab>("daily");
   const [rollCallOpen, setRollCallOpen] = useState(false);
   const [rollCallSnapshot, setRollCallSnapshot] = useState<AttendanceRecordView[] | null>(null);
   const [recheckStudentId, setRecheckStudentId] = useState<string | null>(null);
@@ -153,6 +164,7 @@ export function AttendanceClient() {
     setSaveFailed(false);
     setBulkUndo(null);
     setOnlyNeedsRecheck(false);
+    setStatusFilter("Total");
     setShowAdvancedRecheck(false);
     setRecheckMode("standard");
     setDraftRecovered(false);
@@ -222,16 +234,10 @@ export function AttendanceClient() {
     const state = attendanceRecheckState(record);
     return state === "checked-twice" || state === "changed";
   }).length;
-  const filteredRecords = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return records.filter((record) => {
-      if (showAdvancedRecheck && onlyNeedsRecheck && attendanceRecheckState(record) !== "needs-recheck") return false;
-      return !query ||
-        record.studentName.toLowerCase().includes(query) ||
-        (record.studentKhmerName ?? "").toLowerCase().includes(query) ||
-        (record.studentNumber ?? "").toLowerCase().includes(query);
-    });
-  }, [records, search, onlyNeedsRecheck, showAdvancedRecheck]);
+  const filteredRecords = useMemo(() =>
+    filterAttendanceRegister(records, statusFilter, search, showAdvancedRecheck && onlyNeedsRecheck),
+    [records, statusFilter, search, onlyNeedsRecheck, showAdvancedRecheck],
+  );
   // Server query data is the render-safe authoritative baseline; refs are only read inside effects and handlers.
   const hasUnsavedChanges = !attendanceRecordsEqual(records, session?.records ?? []);
 
@@ -247,6 +253,12 @@ export function AttendanceClient() {
   function selectAttendanceWeek(targetDate: string) {
     if (targetDate === date || saving || !confirmContextChange()) return;
     setDate(targetDate);
+  }
+
+  function openHistoryRegister(targetDate: string) {
+    if (saving || (targetDate !== date && !confirmContextChange())) return;
+    setDate(targetDate);
+    setTab("daily");
   }
 
   function confirmContextChange(): boolean {
@@ -427,6 +439,7 @@ export function AttendanceClient() {
   }
 
   function startRollCall() {
+    setTab("daily");
     setRollCallSnapshot(cloneAttendanceRecords(records));
     setRollCallOpen(true);
   }
@@ -497,7 +510,7 @@ export function AttendanceClient() {
                 <input type="date" value={date} onChange={(event) => { if (confirmContextChange()) setDate(event.target.value); }} className={MOBILE_ATTENDANCE_LAYOUT.control} />
                 <p className="hidden text-xs text-muted-foreground md:block">One register per section and date.</p>
               </div>
-              <div className="space-y-2 sm:col-span-2 lg:col-span-1">
+              <div hidden={tab !== "daily"} className={tab === "daily" ? "space-y-2 sm:col-span-2 lg:col-span-1" : "hidden"}>
                 <label htmlFor="attendance-search" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Student search</label>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -527,46 +540,24 @@ export function AttendanceClient() {
           {draftWriteError ? <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">Could not save this draft on your device. Keep the page open and save attendance to the server.</div> : null}
           {savedMessage ? <div className="rounded-xl border border-status-live/30 bg-status-live-bg px-4 py-3 text-sm text-status-live">{savedMessage}</div> : null}
 
-          <AttendanceSummary counts={counts} hasUnsavedChanges={hasUnsavedChanges} saving={saving} saveFailed={saveFailed} lastSavedAt={session?.updatedAt ?? null} />
+          <div role="group" aria-label="Attendance views" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-card p-1">
+            {ATTENDANCE_TABS.map(({ key, label }) => (
+              <button key={key} type="button" aria-pressed={tab === key} aria-controls={`attendance-view-${key}`}
+                disabled={saving} onClick={() => setTab(key)}
+                className={`min-h-11 min-w-0 rounded-lg px-2 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary ${tab === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/40"}`}>{label}</button>
+            ))}
+          </div>
+          {tab !== "daily" && hasUnsavedChanges ? <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Unsaved changes remain in the Daily Register. This view shows saved data only.</p> : null}
+          <div id="attendance-view-daily" hidden={tab !== "daily"} className={tab === "daily" ? "space-y-3" : "hidden"}>
+          <AttendanceSummary counts={counts} hasUnsavedChanges={hasUnsavedChanges} saving={saving} saveFailed={saveFailed} lastSavedAt={session?.updatedAt ?? null} statusFilter={statusFilter} onStatusFilter={setStatusFilter} />
 
-          {counts.Absent > 0 ? (
-            <section aria-label="Late arrivals" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
-              <div className="mb-2">
-                <h2 className="text-sm font-semibold text-foreground">Late arrivals · {lateArrivalCandidates.length} to review</h2>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Only students whose saved first check was Absent are listed here. If someone arrives, record Check 2 as Late and confirm the final mark. Students who remain absent need no second check.</p>
-                {hasUnsavedChanges && lateArrivalCandidates.length > 0 ? (
-                  <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Save attendance first to enable the late-arrival action.</p>
-                ) : null}
-              </div>
-              {lateArrivalCandidates.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No saved Absent Check 1 students are eligible for a late-arrival update. Save the initial roll call first if it has not been saved yet.</p>
-              ) : (
-                <ul className="divide-y divide-border">
-                  {lateArrivalCandidates.map((record) => (
-                    <li key={record.studentId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <div className="min-w-0 text-sm">
-                        {record.studentKhmerName ? <span lang="km" className="mr-2 font-semibold">{record.studentKhmerName}</span> : null}
-                        <span className="font-medium text-foreground">{record.studentName}</span>
-                        <span className="ml-2 text-xs text-muted-foreground">Check 1: Absent</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openLateArrival(record.studentId)}
-                        disabled={saving || hasUnsavedChanges}
-                        aria-describedby={hasUnsavedChanges ? "attendance-recheck-save-hint" : undefined}
-                        className={MOBILE_ATTENDANCE_LAYOUT.secondaryAction}
-                      >Record late arrival</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ) : null}
-
-          <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <section id="attendance-register" className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             <div className="flex flex-col gap-3 border-b border-border px-4 py-3 md:flex-row md:items-center md:justify-between">
               <div className="min-w-0">
                 <h2 className="font-semibold text-foreground">Attendance register</h2>
+                <p role="status" className="mt-1 text-sm text-muted-foreground">Showing {filteredRecords.length} of {records.length} students</p>
+                {lateArrivalCandidates.length > 0 ? <a href="#attendance-late-arrivals" className="mt-1 inline-block text-sm font-medium text-primary underline">Review {lateArrivalCandidates.length} possible late arrivals</a> : null}
+                {statusFilter !== "Total" || search.trim() || (showAdvancedRecheck && onlyNeedsRecheck) ? <p className="mt-1 text-xs text-muted-foreground">Filters affect the list only. Bulk actions and Save attendance apply to the full register.</p> : null}
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Record the class once, then use Late arrivals for a student who arrives after being marked absent. A second check is optional unless required by your class. Permission Pending requires confirmation of the paper letter.</p>
                 {hasUnsavedChanges && records.length > 0 ? <p id="attendance-recheck-save-hint" role="status" className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Save attendance first to enable Recheck. Unsaved marks must be saved before opening Check 2.</p> : null}
               </div>
@@ -596,7 +587,7 @@ export function AttendanceClient() {
             {loading ? <div className="p-10 text-center text-sm text-muted-foreground">Loading attendance…</div>
               : !offeringId ? <div className="p-10 text-center text-sm text-muted-foreground">No classes scheduled for this date. Choose another attendance date.</div>
               : records.length === 0 ? <div className="p-10 text-center text-sm text-muted-foreground">This class has no enrolled students yet. Add students to the offering before recording attendance.</div>
-              : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-muted-foreground">{showAdvancedRecheck && onlyNeedsRecheck ? "No students awaiting Check 2 match this filter." : "No students match your search."}</div>
+              : filteredRecords.length === 0 ? <div className="p-10 text-center text-sm text-muted-foreground">No students match the current filters.</div>
               : <>
                 <div className={MOBILE_ATTENDANCE_LAYOUT.mobileRegister}>
                   {filteredRecords.map((record) => <article key={record.studentId} className={MOBILE_ATTENDANCE_LAYOUT.mobileStudentCard}>
@@ -650,13 +641,56 @@ export function AttendanceClient() {
               </>}
           </section>
 
+          {counts.Absent > 0 ? (
+            <section id="attendance-late-arrivals" aria-label="Late arrivals" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+              <details open>
+              <summary className="cursor-pointer py-1 text-sm font-semibold text-foreground">Late arrivals · {lateArrivalCandidates.length} to review</summary>
+              <div className="mb-2">
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Only students whose saved first check was Absent are listed here. If someone arrives, record Check 2 as Late and confirm the final mark. Students who remain absent need no second check.</p>
+                {hasUnsavedChanges && lateArrivalCandidates.length > 0 ? (
+                  <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Save attendance first to enable the late-arrival action.</p>
+                ) : null}
+              </div>
+              {lateArrivalCandidates.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No saved Absent Check 1 students are eligible for a late-arrival update. Save the initial roll call first if it has not been saved yet.</p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {lateArrivalCandidates.map((record) => (
+                    <li key={record.studentId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <div className="min-w-0 text-sm">
+                        {record.studentKhmerName ? <span lang="km" className="mr-2 font-semibold">{record.studentKhmerName}</span> : null}
+                        <span className="font-medium text-foreground">{record.studentName}</span>
+                        <span className="ml-2 text-xs text-muted-foreground">Check 1: Absent</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openLateArrival(record.studentId)}
+                        disabled={saving || hasUnsavedChanges}
+                        aria-describedby={hasUnsavedChanges ? "attendance-recheck-save-hint" : undefined}
+                        className={MOBILE_ATTENDANCE_LAYOUT.secondaryAction}
+                      >Record late arrival</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              </details>
+            </section>
+          ) : null}
+
+          </div>
+          <div id="attendance-view-semester" hidden={tab !== "semester"} className={tab === "semester" ? "" : "hidden"}>
+            {tab === "semester" ? <AttendanceSemesterOverview session={session} loading={loading} error={sessionQuery.isError} /> : null}
+          </div>
+          <div id="attendance-view-history" hidden={tab !== "history"} className={tab === "history" ? "" : "hidden"}>
           <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
             <div className="border-b border-border px-4 py-4"><h2 className="font-semibold text-foreground">Attendance history</h2><p className="mt-1 text-sm text-muted-foreground">Open any saved date to review or correct the register.</p></div>
-            {history.length === 0 ? <div className="p-6 text-sm text-muted-foreground">No attendance sessions have been saved for this class yet.</div>
+            {historyQuery.isPending && offeringId ? <div className="p-6 text-sm text-muted-foreground">Loading saved sessions…</div>
+              : historyQuery.isError && !hasHistory ? <div role="alert" className="p-6 text-sm text-destructive">Unable to load saved sessions.</div>
+              : history.length === 0 ? <div className="p-6 text-sm text-muted-foreground">No attendance sessions have been saved for this class yet.</div>
               : <>
                 <div className={MOBILE_ATTENDANCE_LAYOUT.mobileHistory}>
                   {history.map((item) => <article key={item.sessionId} className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-foreground">{formatSessionDate(item.date)}</p><p className="mt-0.5 text-xs text-muted-foreground">Saved attendance session</p></div><button type="button" onClick={() => { if (confirmContextChange()) setDate(item.date); }} className="min-h-11 rounded-lg border border-primary/30 px-3 text-sm font-semibold text-primary">Open</button></div>
+                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-foreground">{formatSessionDate(item.date)}</p><p className="mt-0.5 text-xs text-muted-foreground">Saved attendance session</p></div><button type="button" onClick={() => openHistoryRegister(item.date)} disabled={saving} className="min-h-11 rounded-lg border border-primary/30 px-3 text-sm font-semibold text-primary">Open</button></div>
                     <dl className="grid grid-cols-3 gap-2 rounded-xl bg-muted/30 p-3 text-center">
                       <HistoryCount label="Present" value={item.counts.Present} /><HistoryCount label="Absent" value={item.counts.Absent} /><HistoryCount label="Late" value={item.counts.Late} /><HistoryCount label="Permission" value={item.counts.Excused} /><HistoryCount label="Pending" value={item.counts.PermissionPending} />
                     </dl>
@@ -666,12 +700,13 @@ export function AttendanceClient() {
                   <table className="w-full min-w-[820px] text-sm">
                     <thead className="bg-muted/30 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Present</th><th className="px-4 py-3">Absent</th><th className="px-4 py-3">Late</th><th className="px-4 py-3">Permission</th><th className="px-4 py-3">Pending</th><th className="px-4 py-3">Action</th></tr></thead>
                     <tbody className="divide-y divide-border">{history.map((item) => <tr key={item.sessionId} className="hover:bg-muted/20">
-                      <td className="px-4 py-3 font-medium text-foreground">{formatSessionDate(item.date)}</td><td className="px-4 py-3 tabular-nums">{item.counts.Present}</td><td className="px-4 py-3 tabular-nums">{item.counts.Absent}</td><td className="px-4 py-3 tabular-nums">{item.counts.Late}</td><td className="px-4 py-3 tabular-nums">{item.counts.Excused}</td><td className="px-4 py-3 tabular-nums">{item.counts.PermissionPending}</td><td className="px-4 py-3"><button type="button" onClick={() => { if (confirmContextChange()) setDate(item.date); }} className="text-sm font-medium text-primary hover:underline">Open register</button></td>
+                      <td className="px-4 py-3 font-medium text-foreground">{formatSessionDate(item.date)}</td><td className="px-4 py-3 tabular-nums">{item.counts.Present}</td><td className="px-4 py-3 tabular-nums">{item.counts.Absent}</td><td className="px-4 py-3 tabular-nums">{item.counts.Late}</td><td className="px-4 py-3 tabular-nums">{item.counts.Excused}</td><td className="px-4 py-3 tabular-nums">{item.counts.PermissionPending}</td><td className="px-4 py-3"><button type="button" onClick={() => openHistoryRegister(item.date)} disabled={saving} className="text-sm font-medium text-primary hover:underline">Open register</button></td>
                     </tr>)}</tbody>
                   </table>
                 </div>
               </>}
           </section>
+          </div>
           {session?.updatedAt ? <p className="text-right text-xs text-muted-foreground">Last saved {new Date(session.updatedAt).toLocaleString()}</p> : null}
         </div>
       </main>

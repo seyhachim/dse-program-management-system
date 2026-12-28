@@ -22,7 +22,7 @@ const sourceRecords = [
     ] },
 ];
 
-async function stubAttendance(page: Page): Promise<{ saveCount: () => number }> {
+async function stubAttendance(page: Page): Promise<{ saveCount: () => number; attemptCount: () => number }> {
   let savedAt = "2026-10-15T03:00:00.000Z";
   // Deliberately reverse the backend order to regress false dirty warnings.
   let currentRecords = structuredClone(sourceRecords).reverse();
@@ -78,7 +78,7 @@ async function stubAttendance(page: Page): Promise<{ saveCount: () => number }> 
       offeringId, date: pathname.match(/attendance\/(\d{4}-\d{2}-\d{2})/)?.[1],
       updatedAt: savedAt, records: currentRecords } });
   });
-  return { saveCount: () => saves };
+  return { saveCount: () => saves, attemptCount: () => attempts };
 }
 
 for (const width of [390, 1280]) {
@@ -90,6 +90,20 @@ for (const width of [390, 1280]) {
     await page.goto("/attendance");
     await expect(page.getByText("Synthetic A", { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByText(/Saved at /).first()).toBeVisible();
+    const filters = page.getByRole("group", { name: "Filter attendance register by status" });
+    const register = page.locator("#attendance-register");
+    await filters.getByRole("button", { name: "Absent 1", exact: true }).click();
+    await expect(register.getByText("Synthetic B", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(register.getByText("Synthetic A", { exact: true }).filter({ visible: true })).toHaveCount(0);
+    await expect(register.getByText("Showing 1 of 3 students")).toBeVisible();
+    await filters.getByRole("button", { name: "Permission pending 1", exact: true }).click();
+    await expect(register.getByText("Synthetic C", { exact: true }).filter({ visible: true })).toBeVisible();
+    await filters.getByRole("button", { name: "Late 0", exact: true }).click();
+    await expect(register.getByText("No students match the current filters.")).toBeVisible();
+    await filters.getByRole("button", { name: "All students 3", exact: true }).click();
+    await expect(register.getByText("Showing 3 of 3 students")).toBeVisible();
+    expect(stub.saveCount()).toBe(0);
+
     await expect(page.getByRole("button", { name: "Recheck", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Advanced recheck" }).click();
     await expect(page.getByText(/Check 2: 1\/3 recorded/)).toBeVisible();

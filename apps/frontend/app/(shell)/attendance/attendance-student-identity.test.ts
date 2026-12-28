@@ -5,6 +5,7 @@ const attendanceSource = readFileSync(
   new URL("./attendance-client.tsx", import.meta.url),
   "utf8",
 );
+const filterSource = readFileSync(new URL("./attendance-register-filter.ts", import.meta.url), "utf8");
 const layoutSource = readFileSync(
   new URL("./mobile-attendance-layout.ts", import.meta.url),
   "utf8",
@@ -33,7 +34,7 @@ describe("Attendance register student identity", () => {
   });
 
   test("student search includes Khmer name and compact desktop scrolling stays inside register", () => {
-    expect(attendanceSource).toContain(
+    expect(filterSource).toContain(
       '(record.studentKhmerName ?? "").toLowerCase().includes(query)',
     );
     expect(attendanceSource).toContain(
