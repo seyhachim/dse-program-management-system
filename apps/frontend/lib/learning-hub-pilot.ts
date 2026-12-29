@@ -18,6 +18,12 @@ export function learningHubWeekHref(offeringId: string, weekId: string): string 
   return "/portal/courses/" + encodeURIComponent(offeringId) + "/learning/" + encodeURIComponent(weekId);
 }
 
+/** Presentation-only scope: never grants access or bypasses the enrollment API. */
+export function isLearningFocusRoute(pathname: string, configuredOfferingId?: string): boolean {
+  const match = /^\/portal\/courses\/([A-Za-z0-9_-]+)\/learning\/[A-Za-z0-9_-]+\/?$/.exec(pathname);
+  return Boolean(match?.[1] && learningHubOfferingEnabled(match[1], configuredOfferingId));
+}
+
 // Resolve only an approved week belonging to the already authenticated course.
 export function resolveLearningHubWeek(course: PilotCourse, weekId: string, configuredOfferingId?: string) {
   if (!canShowLearningHubPilot(course, configuredOfferingId)) return null;
