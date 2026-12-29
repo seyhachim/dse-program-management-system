@@ -16,6 +16,8 @@ async function openLearning(page: Page, offering: string) {
   await page.goto("/portal/courses/" + offering);
   await page.getByRole("tab", { name: "Learning", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Interactive Learning Hub" })).toBeVisible();
+  await page.getByRole("link", { name: /Week 1.*Synthetic HTML foundations/ }).click();
+  await expect(page).toHaveURL(new RegExp("/portal/courses/" + offering + "/learning/" + WEEK + "$"));
 }
 
 test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
@@ -85,6 +87,15 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await mobile.setViewportSize({ width: 375, height: 850 });
       await openLearning(mobile, A);
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
+      await mobile.getByRole("link", { name: "Next: Week 2" }).click();
+      await expect(mobile).toHaveURL(/\/learning\/ilh-ci-week-2$/);
+      await expect(mobile.getByText(/not published or not open/)).toBeVisible();
+      await mobile.getByRole("link", { name: "Previous: Week 1" }).click();
+      await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
+      await mobile.getByRole("link", { name: "All weeks" }).click();
+      await expect(mobile.getByRole("link", { name: /Week 2.*Synthetic CSS foundations/ })).toBeVisible();
+      await mobile.getByRole("link", { name: /Week 1.*Synthetic HTML foundations/ }).click();
+      await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
       await expect(mobile.getByRole("button", { name: "Submit readiness" })).toBeDisabled();
       for (const group of await mobile.locator("fieldset").filter({ hasText: "Synthetic question" }).all()) {
         await group.getByRole("radio", { name: "Choice 1", exact: true }).check();
@@ -106,7 +117,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await mobile.getByRole("button", { name: "Submit final practice" }).click();
       await expect(mobile.getByText("Practice submitted", { exact: true })).toBeVisible();
       await mobile.reload();
-      await mobile.getByRole("tab", { name: "Learning", exact: true }).click();
+      await expect(mobile).toHaveURL(/\/learning\/ilh-ci-week$/);
       await expect(mobile.getByText("Recorded: 5/5", { exact: true })).toBeVisible();
       await mobile.getByRole("button", { name: "After class" }).click();
       await expect(mobile.getByText("Practice submitted", { exact: true })).toBeVisible();
@@ -115,6 +126,13 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await other.setViewportSize({ width: 375, height: 850 });
       await openLearning(other, B);
       await expect(other.getByText(/not published or not open/)).toBeVisible();
+      const blocked = await studentB.newPage();
+      await blocked.goto("/portal/courses/" + A + "/learning/" + WEEK);
+      await expect(blocked.getByText("Enrolled course not found", { exact: false })).toBeVisible();
+      await expect(blocked.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toHaveCount(0);
+      await blocked.goto("/portal/courses/" + B + "/learning/unknown-week");
+      await expect(blocked.getByText("This weekly lesson is unavailable for your course.")).toBeVisible();
+      await blocked.close();
       const bDetail = await request.get(path(B), { headers: tokenHeader(tokenB) });
       expect((await bDetail.json()).lesson).toBeNull();
 
