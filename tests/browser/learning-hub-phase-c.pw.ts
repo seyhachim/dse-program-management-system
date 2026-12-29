@@ -23,6 +23,79 @@ async function openLearning(page: Page, offering: string) {
 test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
   test.skip(process.env.LEARNING_HUB_BROWSER_TESTS !== "1", "Dedicated synthetic browser database required");
   test.describe.configure({ retries: 0 });
+  test("resources: exact approved rows, keyboard disclosure, safe links, and responsive themes", async ({ browser, request }) => {
+    const student = await newRoleContext(browser, "student");
+    const token = process.env.BROWSER_SMOKE_STUDENT_TOKEN!;
+    const coursePath = API + "/courses/" + A;
+    try {
+      const response = await request.get(coursePath, { headers: tokenHeader(token) });
+      expect(response.ok()).toBeTruthy();
+      const detail = await response.json();
+      expect(detail.specAvailable).toBe(true);
+      expect(detail.resources).toHaveLength(7);
+      expect(detail.resources.find((item: { title: string }) => item.title === "Synthetic reference book"))
+        .toMatchObject({ section: "Reference", kind: "RECOMMENDED", authors: "Example Author", isbn: "9781234567897" });
+      expect((await request.get(coursePath, { headers: tokenHeader(process.env.LEARNING_HUB_STUDENT_B_TOKEN!) })).status()).toBe(404);
+
+      const page = await student.newPage();
+      await page.setViewportSize({ width: 375, height: 850 });
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto("/portal/courses/" + A);
+      await page.getByRole("tab", { name: "Resources", exact: true }).click();
+      const resources = page.getByRole("region", { name: "Learning resources", exact: true });
+      await expect(resources.getByRole("heading", { name: "Learning resources" })).toBeVisible();
+      await expect(resources.locator("details")).toHaveCount(6);
+      const first = resources.locator("details").first();
+      await expect(first.locator("summary")).toContainText("Textbooks & books");
+      await expect(first.locator("summary")).toContainText("2 entries");
+      await expect(first).toHaveJSProperty("open", true);
+      await expect(resources.locator("details[open]")).toHaveCount(1);
+      await expect(resources.getByText("Synthetic textbook", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Required", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Recommended", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Example Author · Example Press · 2025 · ISBN 9781234567897")).toBeVisible();
+      await expect(first.getByRole("link")).toHaveCount(0);
+
+      const reference = resources.locator("details").nth(1);
+      const summary = reference.locator("summary");
+      await summary.focus();
+      await page.keyboard.press("Enter");
+      await expect(reference).toHaveJSProperty("open", true);
+      const external = reference.getByRole("link", { name: /Open Synthetic web reference/ });
+      await expect(external).toHaveAttribute("href", "https://example.org/reference");
+      await expect(external).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(external).toHaveAttribute("target", "_blank");
+      await summary.focus();
+      await page.keyboard.press("Space");
+      await expect(reference).toHaveJSProperty("open", false);
+      await summary.click();
+      for (let i = 2; i < 6; i++) await resources.locator("summary").nth(i).click();
+      await expect(resources.locator("details[open]")).toHaveCount(6);
+      await expect(resources.locator("li")).toHaveCount(7);
+      await expect(resources.getByText("Software / tool", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Lecture slides", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Synthetic AI practice", { exact: true })).toBeVisible();
+      const legacy = resources.locator("li").filter({ hasText: "Synthetic legacy resource" });
+      await expect(legacy.getByText("Legacy type", { exact: true })).toBeVisible();
+      await expect(legacy.getByText("Link unavailable")).toBeVisible();
+      await expect(legacy.getByRole("link")).toHaveCount(0);
+      await expect(resources.locator('a[href^="javascript:"]')).toHaveCount(0);
+      for (const mode of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: mode });
+        await expect(page.locator("html")).toHaveClass(new RegExp("\\b" + mode + "\\b"));
+        for (const width of [320, 375, 768, 1024]) {
+          await page.setViewportSize({ width, height: 850 });
+          await noHorizontalOverflow(page);
+          await expect.poll(() => resources.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+        }
+      }
+      await page.getByRole("tab", { name: "Learning", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Interactive Learning Hub" })).toBeVisible();
+    } finally {
+      await student.close();
+    }
+  });
+
   test("lecturer authors once, publishes two schedules; student submits, lecturer reviews", async ({ browser, request }) => {
     test.setTimeout(150_000);
     const lecturer = await newRoleContext(browser, "lecturer");
@@ -33,25 +106,63 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
     await studentB.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: DEV_TOKEN_STORAGE_KEY, value: tokenB });
     try {
       const staff = await lecturer.newPage();
-      await staff.setViewportSize({ width: 375, height: 850 });
+      await staff.setViewportSize({ width: 375, height: 650 });
       await staff.goto("/course-delivery");
       await staff.getByLabel("Course section").selectOption(A);
       const panel = staff.locator("section").filter({ has: staff.getByRole("heading", { name: "Interactive Learning Hub", exact: true }) }).last();
+      const workspace = staff.locator('main[aria-label="Course delivery workspace"]');
+      await expect(workspace).toBeVisible();
+      await expect.poll(() => workspace.evaluate(e => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+      await workspace.hover();
+      await staff.mouse.wheel(0, 380);
+      await expect.poll(() => workspace.evaluate(e => e.scrollTop)).toBeGreaterThan(0);
+      await workspace.evaluate(e => { e.scrollTop = 0; });
+      await staff.getByRole("link", { name: "Open Learning Hub", exact: true }).click();
+      await expect(panel.getByRole("heading", { name: "Interactive Learning Hub", exact: true })).toBeInViewport();
+      await noHorizontalOverflow(staff);
+      await staff.setViewportSize({ width: 768, height: 800 });
+      await noHorizontalOverflow(staff);
+      await staff.setViewportSize({ width: 375, height: 850 });
       await panel.getByRole("button", { name: "Create library version" }).click();
       await panel.getByLabel("Lesson title").fill("Synthetic mobile HTML lesson");
-      await panel.getByLabel("Read — core explanation").fill("Recognize HTML headings and structure.");
-      await panel.getByLabel("Try — guided activities").fill("Implement the starter markup.");
-      await panel.getByLabel("Test — practical challenge").fill("Write a heading and explain it.");
+      await panel.getByLabel("Read — core explanation", { exact: true }).fill("Recognize HTML headings and structure.");
+      await panel.getByLabel("Try — guided activities", { exact: true }).fill("Implement the starter markup.");
+      await panel.getByLabel("Test — practical challenge", { exact: true }).fill("Write a heading and explain it.");
       await panel.getByRole("button", { name: "Add reading card" }).click();
       await panel.getByLabel("Reading title 1").fill("Understand headings");
-      await panel.getByLabel("Reading text 1").fill("A semantic heading describes the structure.");
+      const richText = "# Semantic headings\n\nA **semantic heading** describes the ==structure==.\n\n## Example\n\n```html\n<h1>My title</h1>\n```\n\n| Element | Meaning |\n| --- | --- |\n| h1 | Heading |\n\n> [!TIP]\n> សូមចងចាំ HTML\n\n[Guide](https://example.com/guide)\n\n<img src=x onerror=alert(1)>\n\n[Unsafe](javascript:alert)";
+      await panel.getByLabel("Reading text 1 Markdown file", { exact: true }).setInputFiles({ name: "synthetic.md", mimeType: "text/markdown", buffer: Buffer.from(richText) });
+      await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
+      const readingEditor = panel.getByRole("group", { name: "Reading text 1 editor", exact: true });
+      await readingEditor.getByRole("button", { name: "Split", exact: true }).click();
+      await expect(readingEditor.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
+      await expect(readingEditor.getByRole("region", { name: "Reading text 1 preview" }).getByRole("heading", { name: "Semantic headings" })).toBeVisible();
+      await readingEditor.getByRole("button", { name: "Preview", exact: true }).click();
+      const preview = panel.getByRole("region", { name: "Reading text 1 preview" });
+      await expect(preview.getByRole("heading", { name: "Semantic headings" })).toBeVisible();
+      await expect(preview.getByRole("table")).toBeVisible();
+      await expect(preview.getByRole("complementary", { name: "tip" }).locator("[lang=km]")).toHaveText("សូមចងចាំ HTML");
+      await expect(preview.getByRole("button", { name: "Copy html code" })).toBeVisible();
+      await expect(preview.locator("img")).toHaveCount(0);
+      await expect(preview.getByRole("link", { name: "Unsafe" })).toHaveCount(0);
+      await readingEditor.getByRole("button", { name: "Edit", exact: true }).click();
+      await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
+      await readingEditor.getByRole("button", { name: "Reading text 1: H2", exact: true }).click();
+      await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(/## Subheading/);
+      await panel.getByLabel("Reading text 1", { exact: true }).fill(richText);
+      await panel.getByLabel("Reading text 1 Markdown file", { exact: true }).setInputFiles({ name: "replace.md", mimeType: "text/markdown", buffer: Buffer.from("# Replacement") });
+      await readingEditor.getByRole("button", { name: "Cancel import" }).click();
+      await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
+      const downloadPromise = staff.waitForEvent("download");
+      await readingEditor.getByRole("button", { name: "Export .md" }).click();
+      expect((await downloadPromise).suggestedFilename()).toBe("reading-text-1.md");
       await panel.getByRole("button", { name: "Add runnable example" }).click();
       await panel.getByLabel("Example title 1").fill("Example one");
-      await panel.getByLabel("Example explanation 1").fill("Run this example and inspect the heading.");
+      await panel.getByLabel("Example explanation 1", { exact: true }).fill("Run this example and inspect the heading.");
       await panel.getByLabel("Example 1 HTML").fill("<h1>First example</h1>");
       await panel.getByRole("button", { name: "Add runnable example" }).click();
       await panel.getByLabel("Example title 2").fill("Example two");
-      await panel.getByLabel("Example explanation 2").fill("Inspect another independent example.");
+      await panel.getByLabel("Example explanation 2", { exact: true }).fill("Inspect another independent example.");
       await panel.getByLabel("Example 2 HTML").fill("<h2>Second example</h2>");
       await panel.getByRole("button", { name: "Add test criterion" }).click();
       await panel.getByLabel("Test criterion 1").fill("The heading appears.");
@@ -133,6 +244,26 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await mobile.getByRole("link", { name: /Week 1.*Synthetic HTML foundations/ }).click();
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
       await expect(mobile.getByRole("heading", { name: "Understand headings" })).toBeVisible();
+      const rich = mobile.getByRole("region", { name: "Read", exact: true });
+      await expect(rich.getByRole("heading", { name: "Semantic headings" })).toBeVisible();
+      await expect(rich.getByRole("heading", { name: "Example", exact: true })).toBeVisible();
+      await expect(rich.locator("strong").filter({ hasText: "semantic heading" })).toBeVisible();
+      await expect(rich.locator("mark")).toHaveText("structure");
+      await expect(rich.getByRole("table")).toBeVisible();
+      await expect(rich.getByRole("complementary", { name: "tip" })).toContainText("សូមចងចាំ HTML");
+      await mobile.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await rich.getByRole("button", { name: "Copy html code" }).click();
+      await expect(rich.getByRole("status").filter({ hasText: "Copied" })).toBeVisible();
+      expect(await mobile.evaluate(() => navigator.clipboard.readText())).toBe("<h1>My title</h1>");
+      const lessonMain = mobile.getByRole("main", { name: "Weekly lesson content" });
+      await expect.poll(() => lessonMain.evaluate(e => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+      await mobile.getByRole("button", { name: "Continue to Try" }).scrollIntoViewIfNeeded();
+      await expect.poll(() => lessonMain.evaluate(e => e.scrollTop)).toBeGreaterThan(0);
+      await expect(rich.locator("pre code")).toHaveText("<h1>My title</h1>");
+      await expect(rich.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "https://example.com/guide");
+      await expect(rich.locator("img")).toHaveCount(0);
+      await expect(rich.getByRole("link", { name: "Unsafe" })).toHaveCount(0);
+      await noHorizontalOverflow(mobile);
       await mobile.getByRole("button", { name: "Continue to Try" }).click();
       await mobile.getByRole("button", { name: "Run code" }).click();
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("First example")).toBeVisible();

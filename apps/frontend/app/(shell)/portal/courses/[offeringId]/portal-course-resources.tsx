@@ -5,6 +5,7 @@ import {
   groupPortalResources,
   resourceCitation,
   resourcePriority,
+  resourceTypeLabel,
   safeResourceUrl,
   type PortalResource,
   type ResourceGroupId,
@@ -25,8 +26,7 @@ export function PortalCourseResources({ resources }: { resources: readonly Porta
   return (
     <section aria-label="Learning resources" className="mx-auto w-full max-w-3xl space-y-3">
       <header className="px-1 pb-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">Resources</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Course references and learning materials</p>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Learning resources</h2>
       </header>
       {groups.map((group, index) => {
         const Icon = GROUP_ICONS[group.id];
@@ -55,7 +55,8 @@ export function PortalCourseResources({ resources }: { resources: readonly Porta
 }
 
 function ResourceRow({ item }: { item: PortalResource }) {
-  const title = item.title || item.resourceType || "Untitled resource";
+  const typeLabel = resourceTypeLabel(item);
+  const title = item.title || typeLabel || "Untitled resource";
   const citation = resourceCitation(item);
   const priority = resourcePriority(item);
   const url = safeResourceUrl(item.url);
@@ -64,12 +65,12 @@ function ResourceRow({ item }: { item: PortalResource }) {
     <li className="flex items-start gap-3 px-3 py-3 sm:px-4">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p className="min-w-0 break-words text-sm font-medium text-foreground">{title}</p>
+          <p className="min-w-0 [overflow-wrap:anywhere] text-sm font-medium text-foreground">{title}</p>
           {priority ? <span className="text-xs text-muted-foreground">{priority}</span> : null}
         </div>
-        {citation ? <p className="break-words text-xs text-muted-foreground">{citation}</p> : null}
-        {item.resourceType ? <p className="break-words text-xs text-muted-foreground">{item.resourceType}</p> : null}
-        {item.notes ? <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{item.notes}</p> : null}
+        {citation ? <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">{citation}</p> : null}
+        {typeLabel && typeLabel !== title ? <p className="[overflow-wrap:anywhere] text-xs text-muted-foreground">{typeLabel}</p> : null}
+        {item.notes ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground">{item.notes}</p> : null}
         {!url && item.url.trim() ? <p className="text-xs text-muted-foreground">Link unavailable</p> : null}
       </div>
       {url ? (

@@ -3,8 +3,8 @@ import type { PortalCourseDetail } from "@dse-pms/shared-types";
 export type PortalResource = PortalCourseDetail["resources"][number];
 
 export const RESOURCE_GROUPS = [
-  { id: "textbooks", label: "Textbooks" },
-  { id: "references", label: "Online references" },
+  { id: "textbooks", label: "Textbooks & books" },
+  { id: "references", label: "References & online resources" },
   { id: "tools", label: "Software & platforms" },
   { id: "materials", label: "Learning materials" },
   { id: "ai", label: "AI tools" },
@@ -17,17 +17,44 @@ function normalized(value?: string): string {
   return value?.trim().toLowerCase() ?? "";
 }
 
+// The weekly-plan authoring form stores uppercase codes, while manually
+// entered resources/imports may use human-readable labels. Normalize for
+// display grouping only; keep the original resource and approved spec intact.
+function normalizedType(value?: string): string {
+  return normalized(value).replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+}
+
 export function resourceGroup(item: PortalResource): ResourceGroupId {
-  const type = normalized(item.resourceType);
-  if (["textbook", "book"].includes(type)) return "textbooks";
-  if (["online reference", "online tutorial", "documentation"].includes(type)) return "references";
-  if (["software", "platform", "tool", "software tool"].includes(type)) return "tools";
-  if (["learning material", "learning materials", "weekly resource", "slides", "lab", "dataset", "starter code"].includes(type)) return "materials";
+  const type = normalizedType(item.resourceType);
+  if (["textbook", "book", "textbook / book", "textbooks"].includes(type)) return "textbooks";
+  if (["online reference", "online references", "online tutorial", "documentation", "website", "website / online resource", "online resource", "video", "youtube / video"].includes(type)) return "references";
+  if (["software", "platform", "tool", "software tool", "software / tool", "software & platforms"].includes(type)) return "tools";
+  if (["learning material", "learning materials", "weekly resource", "slides", "lecture slides", "lab", "lab material", "dataset", "starter code", "notebook"].includes(type)) return "materials";
   if (type === "ai tool" || type === "ai tools") return "ai";
-  // Generic and legacy references may have no type or link. Do not invent a
-  // textbook classification or imply that a missing URL is accessible online.
-  if (["reference", ""].includes(type) && safeResourceUrl(item.url)) return "references";
+
+  // CourseSpec references have an intentionally blank resourceType. An ISBN
+  // is explicit book metadata; other references may be printed or online.
+  // A missing link must never be presented as an accessible online document.
+  if (["reference", ""].includes(type)) {
+    if (item.isbn?.trim()) return "textbooks";
+    if (type === "reference" || normalized(item.section) === "reference" || safeResourceUrl(item.url)) return "references";
+  }
   return "other";
+}
+
+const RESOURCE_CODE_LABELS = new Map<string, string>([
+  ["LECTURE_SLIDES", "Lecture slides"],
+  ["TEXTBOOK", "Textbook / book"],
+  ["DATASET", "Dataset"],
+  ["VIDEO", "Video"],
+  ["WEBSITE", "Website / online resource"],
+  ["SOFTWARE_TOOL", "Software / tool"],
+  ["LAB_MATERIAL", "Lab material"],
+  ["OTHER", "Other"],
+]);
+
+export function resourceTypeLabel(item: PortalResource): string {
+  return RESOURCE_CODE_LABELS.get(item.resourceType) ?? item.resourceType;
 }
 
 export function groupPortalResources(resources: readonly PortalResource[]) {
@@ -52,7 +79,7 @@ export function resourcePriority(item: PortalResource): "Required" | "Recommende
 
 export function safeResourceUrl(value: string): string | null {
   const url = value.trim();
-  if (!/^https?:\/\//i.test(url) || /[\u0000-\u0020\u007f]/.test(url)) return null;
+  if (!/^https?:\/\/[^/?#]/i.test(url) || /[\s\u0000-\u001f\u007f\\]/.test(url)) return null;
   try {
     const parsed = new URL(url);
     if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) return null;
