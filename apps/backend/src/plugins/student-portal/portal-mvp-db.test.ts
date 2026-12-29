@@ -101,6 +101,19 @@ dbDescribe("Student Portal MVP authorization and publication boundaries", () => 
       expect(detail.specAvailable).toBe(true);
       expect(detail.lifecycle).toBe("current");
 
+      // Resource metadata is a read-only projection of the exact bound approved spec.
+      const sourceResources = await prisma.courseSpecResource.findMany({
+        where: { courseSpecId: spec.id },
+      });
+      expect(detail.resources.length).toBe(sourceResources.length);
+      for (const source of sourceResources) {
+        expect(detail.resources.find((resource) => resource.id === source.id)).toEqual({
+          id: source.id, resourceType: source.resourceType, title: source.title,
+          url: source.url, notes: source.notes, section: source.section, kind: source.kind,
+          authors: source.authors, publisher: source.publisher, year: source.year, isbn: source.isbn,
+        });
+      }
+
       const document = await studentPortalService.courseDocument(studentUser.id, offering.id);
       expect(document.fileName).toContain("approved-course-specification.html");
       expect(document.contentType).toBe("text/html; charset=utf-8");
