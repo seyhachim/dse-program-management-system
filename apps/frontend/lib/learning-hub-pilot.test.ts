@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canShowLearningHubPilot, learningHubIndexHref, learningHubWeekHref, lessonReadingBlocks, lessonPracticeChecks, lessonStageText, makePracticePreview, resolveLearningHubWeek, scorePractice } from "./learning-hub-pilot";
+import { canShowLearningHubPilot, isLearningFocusRoute, learningHubIndexHref, learningHubWeekHref, lessonReadingBlocks, lessonPracticeChecks, lessonStageText, makePracticePreview, resolveLearningHubWeek, scorePractice } from "./learning-hub-pilot";
 
 const course = { offeringId: "pilot", code: "WEF201", lifecycle: "current" as const, specAvailable: true, weeks: [{ id: "week-1", week: 1, topic: "Topic", cloCodes: [], learningOutcomes: [], activities: [] }] };
 describe("learning hub pilot", () => {
@@ -14,6 +14,15 @@ describe("learning hub pilot", () => {
     expect(canShowLearningHubPilot(course, "other,pilot")).toBe(true);
     expect(canShowLearningHubPilot(course, "*")).toBe(true);
     expect(canShowLearningHubPilot({ ...course, code: "TSA301" }, "*")).toBe(false);
+  });
+  test("focus layout is limited to enabled dedicated weekly routes", () => {
+    expect(isLearningFocusRoute("/portal/courses/pilot/learning/week-1", "pilot")).toBe(true);
+    expect(isLearningFocusRoute("/portal/courses/pilot/learning/week-1", "pilot,other")).toBe(true);
+    expect(isLearningFocusRoute("/portal/courses/pilot/learning/week-1")).toBe(false);
+    expect(isLearningFocusRoute("/portal/courses/real/learning/week-1", "pilot")).toBe(false);
+    expect(isLearningFocusRoute("/portal/courses/pilot", "pilot")).toBe(false);
+    expect(isLearningFocusRoute("/portal/courses/pilot/learning/week-1/edit", "pilot")).toBe(false);
+    expect(isLearningFocusRoute("/course-delivery", "pilot")).toBe(false);
   });
   test("builds dedicated week URLs and resolves only approved, enabled weeks", () => {
     const first = course.weeks[0]!;
