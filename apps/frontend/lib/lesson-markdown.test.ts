@@ -1,0 +1,26 @@
+import { describe, expect, test } from "bun:test";
+import { parseLessonInline, parseLessonMarkdown, safeLessonLink } from "./lesson-markdown";
+
+describe("Safe lesson Markdown", () => {
+  test("headings, formatted text, list, quote, table and fenced code preserve data", () => {
+    const source = "# Topic\n\n## Example\n\n**Bold** ==Key== `code`\n\n- One\n- Two\n\n> Tip\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```html\n<script>alert(1)</script>\n```";
+    expect(parseLessonMarkdown(source).map(b => b.kind)).toEqual(["heading","heading","paragraph","list","quote","table","code"]);
+    expect(parseLessonMarkdown(source).at(-1)).toEqual({kind:"code",language:"html",text:"<script>alert(1)</script>"});
+    expect(parseLessonInline("**Bold** ==Key== `code`").filter(t => t.kind !== "text")).toEqual([{kind:"bold",text:"Bold"},{kind:"highlight",text:"Key"},{kind:"code",text:"code"}]);
+    expect(parseLessonMarkdown("| A | B |\n| --- | --- |\n| 1 | 2 |")[0]).toEqual({kind:"table",headers:["A","B"],rows:[["1","2"]]});
+  });
+  test("legacy plain text and incomplete markup are retained", () => {
+    expect(parseLessonMarkdown("Plain text\nnext line")).toEqual([{kind:"paragraph",text:"Plain text\nnext line"}]);
+    expect(parseLessonMarkdown("```js\nconst x = 1;")).toEqual([{kind:"code",language:"js",text:"const x = 1;"}]);
+    expect(parseLessonInline("Unclosed **bold")).toEqual([{kind:"text",text:"Unclosed **bold"}]);
+    expect(parseLessonMarkdown("3. Three\n4. Four")).toEqual([{kind:"list",ordered:true,start:3,items:["Three","Four"]}]);
+  });
+  test("raw HTML is literal, unsafe destinations never create links", () => {
+    const raw = '<img src=x onerror="alert(1)">';
+    expect(parseLessonInline(raw)).toEqual([{kind:"text",text:raw}]);
+    for (const url of ["javascript:alert(1)","data:text/html,foo","//example.com","http://example.com","https://user:pass@example.com","https://example.com\\evil"]) expect(safeLessonLink(url)).toBeNull();
+    expect(parseLessonInline("[bad](javascript:alert)")).toEqual([{kind:"text",text:"[bad](javascript:alert)"}]);
+    expect(parseLessonInline("[Guide](https://example.com/guide)")).toEqual([{kind:"link",text:"Guide",href:"https://example.com/guide"}]);
+    expect(parseLessonInline("![Diagram](https://example.com/diagram.png)")).toEqual([{kind:"link",text:"Image: Diagram",href:"https://example.com/diagram.png"}]);
+  });
+});

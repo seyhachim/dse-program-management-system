@@ -1,0 +1,117 @@
+/**
+ * Bounded lesson Markdown subset. Returns data only: no HTML, DOM or evaluation.
+ * Render every text/code token through React escaping. Links are HTTPS only.
+ */
+export type LessonInline = { kind: "text" | "bold" | "italic" | "highlight" | "code"; text: string } |
+  { kind: "link"; text: string; href: string };
+export type LessonBlock =
+  | { kind: "heading"; level: number; text: string }
+  | { kind: "paragraph" | "quote"; text: string }
+  | { kind: "code"; language: string; text: string }
+  | { kind: "list"; ordered: boolean; start: number; items: string[] }
+  | { kind: "table"; headers: string[]; rows: string[][] }
+  | { kind: "rule" };
+
+export function safeLessonLink(value: string): string | null {
+  if (!/^https:\/\/[^\s\\]+$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && url.hostname ? url.href : null;
+  } catch { return null; }
+}
+
+export function parseLessonInline(text: string): LessonInline[] {
+  const tokens: LessonInline[] = [];
+  const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|==([^=\n]+)==|\*([^*\n]+)\*|_([^_\n]+)_|(!?)\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > cursor) tokens.push({ kind: "text", text: text.slice(cursor, index) });
+    const [raw, code, bold1, bold2, highlight, italic1, italic2, image, label, url] = match;
+    if (code !== undefined) tokens.push({ kind: "code", text: code });
+    else if (bold1 !== undefined || bold2 !== undefined) tokens.push({ kind: "bold", text: bold1 ?? bold2 ?? "" });
+    else if (highlight !== undefined) tokens.push({ kind: "highlight", text: highlight });
+    else if (italic1 !== undefined || italic2 !== undefined) tokens.push({ kind: "italic", text: italic1 ?? italic2 ?? "" });
+    else if (label !== undefined && url !== undefined) {
+      const href = safeLessonLink(url);
+      // Images are deliberately links, not automatic third-party requests.
+      const title = image === "!" ? "Image: " + label : label;
+      tokens.push(href ? { kind: "link", text: title, href } : { kind: "text", text: raw });
+    } else tokens.push({ kind: "text", text: raw });
+    cursor = index + raw.length;
+  }
+  if (cursor < text.length) tokens.push({ kind: "text", text: text.slice(cursor) });
+  return tokens;
+}
+
+const heading = /^(#{1,3})\s+(.+)$/;
+const fence = /^```([A-Za-z0-9_+-]{0,20})\s*$/;
+const list = /^\s*(?:(\d{1,4})[.)]|([-+*]))\s+(.+)$/;
+const quote = /^\s*>\s?(.*)$/;
+const rule = /^\s*(?:---+|\*\*\*+)\s*$/;
+const cells = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
+const tableStart = (line: string, divider: string) => {
+  if (!line.includes("|") || !divider.includes("|")) return false;
+  const a = cells(line), b = cells(divider);
+  return a.length >= 2 && a.length === b.length && b.every(cell => /^:?-{3,}:?$/.test(cell));
+};
+export function parseLessonMarkdown(source: string): LessonBlock[] {
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: LessonBlock[] = [];
+  let i = 0;
+  const current = () => lines[i] ?? "";
+  const starts = (n: number) => {
+    const line = lines[n] ?? "";
+    return !line.trim() || heading.test(line) || fence.test(line) || list.test(line) || quote.test(line) || rule.test(line) || tableStart(line, lines[n+1] ?? "");
+  };
+  while (i < lines.length) {
+    const line = current();
+    if (!line.trim()) { i++; continue; }
+    const code = fence.exec(line);
+    if (code) {
+      i++;
+      const body: string[] = [];
+      while (i < lines.length && !/^```\s*$/.test(current())) { body.push(current()); i++; }
+      if (i < lines.length) i++;
+      blocks.push({ kind: "code", language: (code[1] ?? "").toLowerCase(), text: body.join("\n") });
+      continue;
+    }
+    const h = heading.exec(line);
+    if (h) { blocks.push({ kind: "heading", level: h[1]!.length, text: h[2]! }); i++; continue; }
+    if (rule.test(line)) { blocks.push({ kind: "rule" }); i++; continue; }
+    if (tableStart(line, lines[i+1] ?? "")) {
+      const headers = cells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && current().includes("|") && cells(current()).length === headers.length && !starts(i)) {
+        rows.push(cells(current())); i++;
+      }
+      blocks.push({ kind: "table", headers, rows });
+      continue;
+    }
+    const q = quote.exec(line);
+    if (q) {
+      const body: string[] = [];
+      while (i < lines.length) { const m = quote.exec(current()); if (!m) break; body.push(m[1] ?? ""); i++; }
+      blocks.push({ kind: "quote", text: body.join("\n") });
+      continue;
+    }
+    const l = list.exec(line);
+    if (l) {
+      const ordered = l[1] !== undefined;
+      const items: string[] = [];
+      const start = ordered ? Number(l[1]) : 1;
+      while (i < lines.length) {
+        const m = list.exec(current());
+        if (!m || (m[1] !== undefined) !== ordered) break;
+        items.push(m[3]!); i++;
+      }
+      blocks.push({ kind: "list", ordered, start, items });
+      continue;
+    }
+    const body = [line]; i++;
+    while (i < lines.length && !starts(i)) { body.push(current()); i++; }
+    blocks.push({ kind: "paragraph", text: body.join("\n") });
+  }
+  return blocks;
+}
