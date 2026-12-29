@@ -7,6 +7,7 @@ import {
   PublishAssessmentResultsInput,
   SaveAssessmentCriterionScoresInput,
   SaveAssessmentResultInput,
+  ImportAssessmentDraftsInput,
   SaveAssessmentGroupsInput,
   SaveAssessmentGroupScoreInput,
   SaveAssessmentSourceCriterionScoresInput,
@@ -197,6 +198,11 @@ export function createStudentPortalRouter(): Router {
     const parsed = SaveAssessmentResultInput.safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: "Invalid result", details: parsed.error.flatten() });
     try { res.json(await resultsLifecycleService.saveDraft(req.user!.id, programmeWide(req.user!.roles), parsed.data)); } catch (error) { handleError(error, res); }
+  });
+  router.post("/manage/results/import-drafts", requirePermission("courses:write"), async (req, res) => {
+    const parsed = ImportAssessmentDraftsInput.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Invalid draft import", details: parsed.error.flatten() });
+    try { res.status(201).json(await resultsLifecycleService.importDrafts(req.user!.id, programmeWide(req.user!.roles), parsed.data)); } catch (error) { handleError(error, res); }
   });
   router.put("/manage/results/criteria", requirePermission("courses:write"), async (req, res) => {
     const parsed = SaveAssessmentCriterionScoresInput.safeParse(req.body);
