@@ -298,6 +298,20 @@ export const SaveAssessmentResultInput = z.object({
 });
 export type SaveAssessmentResultInput = z.infer<typeof SaveAssessmentResultInput>;
 
+export const ImportAssessmentDraftsInput = z.object({
+  offeringId: z.string().uuid(), assessmentItemId: z.string().min(1).max(160),
+  maxScore: z.number().finite().positive(),
+  rows: z.array(z.object({ enrollmentId: z.string().uuid(), score: z.number().finite().nonnegative() }).strict()).min(1).max(250),
+}).strict().superRefine((value, ctx) => {
+  const seen = new Set<string>();
+  value.rows.forEach((row, i) => {
+    if (seen.has(row.enrollmentId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", i, "enrollmentId"], message: "Duplicate enrollment" });
+    seen.add(row.enrollmentId);
+    if (row.score > value.maxScore) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["rows", i, "score"], message: "Score exceeds maximum" });
+  });
+});
+export type ImportAssessmentDraftsInput = z.infer<typeof ImportAssessmentDraftsInput>;
+
 /** Replace the private criterion-score set for one draft whole-assessment result. */
 export const SaveAssessmentCriterionScoresInput = z.object({
   enrollmentId: z.string().uuid(),
