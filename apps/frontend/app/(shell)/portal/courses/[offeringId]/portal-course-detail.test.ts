@@ -48,6 +48,16 @@ describe("Student Course Detail tabs", () => {
     expect(courseSource).toContain("Learning resources are not available yet. They will appear here when they are published.");
   });
 
+  test("resources uses accessible grouped disclosures in the existing tab", () => {
+    const resourcesSource = readFileSync(new URL("./portal-course-resources.tsx", import.meta.url), "utf8");
+    expect(courseSource).toContain("<PortalCourseResources resources={data.resources} />");
+    expect(resourcesSource).toContain("<details");
+    expect(resourcesSource).toContain("<summary");
+    expect(resourcesSource).toContain("safeResourceUrl(item.url)");
+    expect(resourcesSource).toContain('rel="noopener noreferrer"');
+    expect(resourcesSource).not.toContain("href={item.url}");
+  });
+
   test("attendance is self-scoped and read-only in the student UI", () => {
     expect(courseSource).toContain("<PortalCourseAttendance offeringId={offeringId} />");
     expect(attendanceSource).toContain("Your attendance");
