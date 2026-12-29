@@ -1,4 +1,4 @@
-import { learningHubOfferingEnabled, type PortalCourseDetail } from "@dse-pms/shared-types";
+import { learningHubOfferingEnabled, type PortalCourseDetail, type LearningHubStudentContent } from "@dse-pms/shared-types";
 
 type PilotCourse = Pick<PortalCourseDetail, "offeringId" | "code" | "lifecycle" | "specAvailable" | "weeks">;
 
@@ -24,6 +24,23 @@ export function resolveLearningHubWeek(course: PilotCourse, weekId: string, conf
   const index = course.weeks.findIndex((week) => week.id === weekId);
   if (index < 0) return null;
   return { week: course.weeks[index]!, previous: course.weeks[index - 1] ?? null, next: course.weeks[index + 1] ?? null };
+}
+
+// Presentation-only adapter; never rewrite an immutable legacy publication.
+export function lessonStageText(text: string): string {
+  return text.replace(/^(?:BEFORE CLASS|DURING CLASS|AFTER CLASS)(?:\s*[—–-][^\n]*)?\r?\n+/i, "").trim();
+}
+
+export function lessonReadingBlocks(content: Pick<LearningHubStudentContent, "reading" | "preparation">) {
+  if (content.reading?.length) return content.reading;
+  return lessonStageText(content.preparation).split(/\r?\n\s*\r?\n|\r?\n(?=\d+\.\s)/)
+    .map((text) => text.trim()).filter(Boolean).map((text, i) => ({ title: "Reading " + (i + 1), text }));
+}
+
+export function lessonPracticeChecks(content: Pick<LearningHubStudentContent, "checks" | "task">) {
+  if (content.checks?.length) return content.checks;
+  const line = content.task.split(/\r?\n/).find((line) => /^Test these cases:/i.test(line.trim()));
+  return line ? line.replace(/^\s*Test these cases:\s*/i, "").split(";").map((item) => item.trim()).filter(Boolean) : [];
 }
 
 export function makePracticePreview(html: string, css: string, js: string): string {
