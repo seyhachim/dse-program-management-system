@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canShowLearningHubPilot, makePracticePreview, scorePractice } from "./learning-hub-pilot";
+import { canShowLearningHubPilot, learningHubIndexHref, learningHubWeekHref, makePracticePreview, resolveLearningHubWeek, scorePractice } from "./learning-hub-pilot";
 
 const course = { offeringId: "pilot", code: "WEF201", lifecycle: "current" as const, specAvailable: true, weeks: [{ id: "week-1", week: 1, topic: "Topic", cloCodes: [], learningOutcomes: [], activities: [] }] };
 describe("learning hub pilot", () => {
@@ -14,6 +14,17 @@ describe("learning hub pilot", () => {
     expect(canShowLearningHubPilot(course, "other,pilot")).toBe(true);
     expect(canShowLearningHubPilot(course, "*")).toBe(true);
     expect(canShowLearningHubPilot({ ...course, code: "TSA301" }, "*")).toBe(false);
+  });
+  test("builds dedicated week URLs and resolves only approved, enabled weeks", () => {
+    const second = { ...course.weeks[0]!, id: "week-2", week: 2 };
+    const twoWeeks = { ...course, weeks: [...course.weeks, second] };
+    expect(learningHubIndexHref("pilot")).toBe("/portal/courses/pilot?tab=learning");
+    expect(learningHubWeekHref("pilot", "week-2")).toBe("/portal/courses/pilot/learning/week-2");
+    expect(learningHubWeekHref("class/one", "week?two")).toBe("/portal/courses/class%2Fone/learning/week%3Ftwo");
+    expect(resolveLearningHubWeek(twoWeeks, "week-1", "other")).toBeNull();
+    expect(resolveLearningHubWeek(twoWeeks, "unknown", "pilot")).toBeNull();
+    expect(resolveLearningHubWeek(twoWeeks, "week-1", "pilot")).toEqual({ week: course.weeks[0], previous: null, next: second });
+    expect(resolveLearningHubWeek(twoWeeks, "week-2", "pilot")).toEqual({ week: second, previous: course.weeks[0], next: null });
   });
   test("uses restrictive resource policies and escapes closing tags in CSS and JS", () => {
     const preview = makePracticePreview("<h1>Practice</h1>", "</STYLE><p>test", 'const s = "</script>";');
