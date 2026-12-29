@@ -40,6 +40,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/dse_student_portal_ci?schema=public
       STUDENT_PORTAL_MVP_DB_TESTS: "1"
+      LEARNING_HUB_DB_TESTS: "1"
       STUDENT_PORTFOLIO_DB_TESTS: "1"
       JWT_SECRET: issue-169-student-portal-ci-secret-at-least-32-characters
 
@@ -68,5 +69,6 @@ jobs:
         run: >-
           bun test
           apps/backend/src/plugins/student-portal/portal-mvp-db.test.ts
+          apps/backend/src/plugins/student-portal/learning-hub-shared-db.test.ts
           apps/backend/src/plugins/student-portal/portfolio-evidence-db.test.ts
           apps/backend/src/plugins/student-portal/portfolio-complete-db.test.ts

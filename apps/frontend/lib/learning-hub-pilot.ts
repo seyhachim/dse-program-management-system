@@ -1,0 +1,37 @@
+import { learningHubOfferingEnabled, type PortalCourseDetail } from "@dse-pms/shared-types";
+
+type PilotCourse = Pick<PortalCourseDetail, "offeringId" | "code" | "lifecycle" | "specAvailable" | "weeks">;
+
+/** A deployment opt-in, not an authorization check. The caller must use the
+ * existing authenticated, enrollment-scoped Student Portal course response. */
+export function canShowLearningHubPilot(course: PilotCourse, configuredOfferingId?: string): boolean {
+  return Boolean(learningHubOfferingEnabled(course.offeringId, configuredOfferingId) &&
+    course.code === "WEF201" && course.lifecycle === "current" &&
+    course.specAvailable && course.weeks.length > 0);
+}
+
+export function makePracticePreview(html: string, css: string, js: string): string {
+  // The iframe must retain sandbox="allow-scripts" without allow-same-origin.
+  // Generic student-authored code is not inserted into the PMS DOM.
+  const safeCss = css.replace(/<\/style/gi, "<\\/style");
+  const safeJs = js.replace(/<\/script/gi, "<\\/script");
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; connect-src \'none\'; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'">' +
+    '<style>' + safeCss + '</style></head><body>' + html +
+    '<script>' + safeJs + '</script></body></html>';
+}
+
+export const pilotQuestions = [
+  { prompt: "Which technology describes the structure of a webpage?", options: ["HTML", "CSS", "JavaScript"], correct: 0, explanation: "HTML describes content and structure." },
+  { prompt: "Which technology controls visual presentation?", options: ["JavaScript", "CSS", "HTML"], correct: 1, explanation: "CSS controls styling and layout." },
+  { prompt: "Which technology can respond to a button click?", options: ["CSS", "HTML alone", "JavaScript"], correct: 2, explanation: "JavaScript can listen for events and update the DOM." },
+  { prompt: "Which element identifies the main heading?", options: ["h1", "p", "input"], correct: 0, explanation: "h1 indicates the highest-level heading." },
+  { prompt: "Which property changes text without parsing it as HTML?", options: ["href", "textContent", "className"], correct: 1, explanation: "textContent sets plain text." },
+] as const;
+
+export function scorePractice(answers: readonly (number | null)[]): number | null {
+  if (answers.length !== pilotQuestions.length ||
+      pilotQuestions.some((question, i) => { const answer = answers[i]; return typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer >= question.options.length; })) return null;
+  return pilotQuestions.reduce((score, question, i) => score + Number(answers[i] === question.correct), 0);
+}

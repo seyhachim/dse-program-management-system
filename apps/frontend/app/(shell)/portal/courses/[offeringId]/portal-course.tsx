@@ -33,6 +33,8 @@ import {
 import { PortalError, PortalLoading, usePortalData } from "../../portal-state";
 import { PortalCourseAttendance } from "./portal-course-attendance";
 import { PortalCourseWeeklyNotes } from "./portal-course-weekly-notes";
+import { PortalLearningHubPilot } from "./portal-learning-hub-pilot";
+import { canShowLearningHubPilot } from "@/lib/learning-hub-pilot";
 
 const COURSE_TAB_CLASS =
   "h-9 flex-none px-3 text-sm sm:px-4 data-active:bg-primary/10 data-active:text-primary data-active:shadow-none";
@@ -199,6 +201,7 @@ export function PortalCourse({ offeringId }: { offeringId: string }) {
         </TabsContent>
 
         <TabsContent value="learning" className="mt-3 space-y-3">
+          {canShowLearningHubPilot(data, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID) ? <PortalLearningHubPilot key={data.offeringId} course={data} /> : null}
           {data.specAvailable && data.weeks.length ? (
             <Card title="Weekly topics" compact>
               <div className="space-y-2">

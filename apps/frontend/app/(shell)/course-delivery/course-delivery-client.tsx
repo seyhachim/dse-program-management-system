@@ -27,6 +27,8 @@ import { courseDeliveryApi, toDateTimeLocal } from "@/lib/course-delivery";
 import { protectedQueryKey, QUERY_STALE_MS } from "@/lib/query-client";
 import { Topbar } from "../topbar";
 import { GroupAssessmentPanel } from "./group-assessment-panel";
+import { learningHubOfferingEnabled } from "@dse-pms/shared-types";
+import { LearningHubPanel } from "./learning-hub-panel";
 
 export function CourseDeliveryClient() {
   const { me, loading: meLoading } = useMe();
@@ -103,6 +105,7 @@ export function CourseDeliveryClient() {
                   Students will see assessment details only after approval.
                 </div>
               ) : null}
+              {selected.code === "WEF201" && selected.status === "Active" && selected.specificationStatus === "Approved" && learningHubOfferingEnabled(selected.offeringId, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID) ? <LearningHubPanel key={selected.offeringId} offeringId={selected.offeringId} /> : null}
               <Tabs defaultValue="announcements">
                 <TabsList className="max-w-full overflow-x-auto">
                   <TabsTrigger value="announcements">Announcements</TabsTrigger>
@@ -159,7 +162,7 @@ function CourseHeader({ offerings, selected, onSelect }: {
           <select
             value={selected.offeringId}
             onChange={(event) => onSelect(event.target.value)}
-            className="mt-1 block h-10 min-w-72 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+            className="mt-1 block h-10 w-full min-w-0 sm:min-w-72 max-w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
           >
             {offerings.map((offering) => (
               <option key={offering.offeringId} value={offering.offeringId}>
