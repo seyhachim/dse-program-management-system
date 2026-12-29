@@ -15,6 +15,12 @@ describe("Safe lesson Markdown", () => {
     expect(parseLessonInline("Unclosed **bold")).toEqual([{kind:"text",text:"Unclosed **bold"}]);
     expect(parseLessonMarkdown("3. Three\n4. Four")).toEqual([{kind:"list",ordered:true,start:3,items:["Three","Four"]}]);
   });
+  test("typed callouts preserve Khmer and leave ordinary quotes unchanged", () => {
+    expect(parseLessonMarkdown("> [!TIP]\n> **សូមចងចាំ**\n> Example")).toEqual([{kind:"callout",tone:"tip",text:"**សូមចងចាំ**\nExample"}]);
+    expect(parseLessonMarkdown("> [!WARNING]\n> Avoid unsafe links")).toEqual([{kind:"callout",tone:"warning",text:"Avoid unsafe links"}]);
+    expect(parseLessonMarkdown("> Normal quote")).toEqual([{kind:"quote",text:"Normal quote"}]);
+    expect(parseLessonMarkdown("> [!UNKNOWN]\n> Text")).toEqual([{kind:"quote",text:"[!UNKNOWN]\nText"}]);
+  });
   test("raw HTML is literal, unsafe destinations never create links", () => {
     const raw = '<img src=x onerror="alert(1)">';
     expect(parseLessonInline(raw)).toEqual([{kind:"text",text:raw}]);

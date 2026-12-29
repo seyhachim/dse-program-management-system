@@ -7,6 +7,7 @@ export type LessonInline = { kind: "text" | "bold" | "italic" | "highlight" | "c
 export type LessonBlock =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph" | "quote"; text: string }
+  | { kind: "callout"; tone: "note" | "tip" | "important" | "warning" | "caution"; text: string }
   | { kind: "code"; language: string; text: string }
   | { kind: "list"; ordered: boolean; start: number; items: string[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
@@ -93,7 +94,11 @@ export function parseLessonMarkdown(source: string): LessonBlock[] {
     if (q) {
       const body: string[] = [];
       while (i < lines.length) { const m = quote.exec(current()); if (!m) break; body.push(m[1] ?? ""); i++; }
-      blocks.push({ kind: "quote", text: body.join("\n") });
+      const marker = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(body[0] ?? "");
+      if (marker) {
+        const tone = marker[1]!.toLowerCase() as "note" | "tip" | "important" | "warning" | "caution";
+        blocks.push({ kind: "callout", tone, text: body.slice(1).join("\n") });
+      } else blocks.push({ kind: "quote", text: body.join("\n") });
       continue;
     }
     const l = list.exec(line);

@@ -1,7 +1,10 @@
+"use client";
+
+import { useState } from "react";
 import { parseLessonInline, parseLessonMarkdown } from "@/lib/lesson-markdown";
 
 function Inline({ text }: { text: string }) {
-  return <>{parseLessonInline(text).map((token, i) => {
+  return <span lang={/[\u1780-\u17ff]/.test(text) ? "km" : undefined}>{parseLessonInline(text).map((token, i) => {
     switch (token.kind) {
       case "bold": return <strong key={i} className="font-semibold">{token.text}</strong>;
       case "italic": return <em key={i}>{token.text}</em>;
@@ -10,16 +13,27 @@ function Inline({ text }: { text: string }) {
       case "link": return <a key={i} href={token.href} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary underline underline-offset-4">{token.text}</a>;
       default: return <span key={i}>{token.text}</span>;
     }
-  })}</>;
+  })}</span>;
 }
 
 /** Lightweight lexical coloring, not execution or HTML injection. */
 function CodeBlock({ language, text }: { language: string; text: string }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied");
+    } catch { setCopyStatus("Copy unavailable — select the code manually"); }
+  };
   const supported = /^(js|javascript|ts|typescript|html|css|json|python|py|sql|bash|sh)$/.test(language);
   const lex = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|<!--[\s\S]*?-->|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|<\/?[\w-]+[^>]*>|\b(?:const|let|var|function|return|if|else|for|while|class|new|import|export|async|await|true|false|null|undefined|def|print|SELECT|FROM|WHERE|JOIN|INSERT|UPDATE)\b|\b\d+(?:\.\d+)?\b)/g;
   const parts = supported ? text.split(lex) : [text];
   return <div className="min-w-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950 text-slate-100">
-    <div className="border-b border-slate-700 px-4 py-2 text-xs font-medium uppercase tracking-wide text-slate-300">{language || "Code"}</div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-2 text-xs font-medium text-slate-300">
+      <span className="uppercase tracking-wide">{language || "Code"}</span>
+      <button type="button" onClick={() => void copy()} className="min-h-9 rounded-md border border-slate-600 px-3 text-slate-100 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400" aria-label={"Copy " + (language || "plain") + " code"}>Copy code</button>
+      <span role="status" className="w-full empty:hidden">{copyStatus}</span>
+    </div>
     <pre className="max-w-full overflow-x-auto p-4 font-mono text-sm leading-6" tabIndex={0} aria-label={(language || "Plain") + " code"}><code>{parts.map((part,i) => {
       if (i % 2 === 0) return part;
       const tone = /^(\/\/|\/\*|<!--|#)/.test(part) ? "text-slate-400" : /^['"`]/.test(part) ? "text-emerald-300" : /^</.test(part) ? "text-sky-300" : /^\d/.test(part) ? "text-amber-300" : "text-violet-300";
@@ -30,7 +44,7 @@ function CodeBlock({ language, text }: { language: string; text: string }) {
 
 export function LessonMarkdown({ source }: { source: string }) {
   const blocks = parseLessonMarkdown(source);
-  return <div className="min-w-0 space-y-4 break-words text-base leading-7">
+  return <div className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere] text-base leading-7">
     {blocks.map((block, i) => {
       switch (block.kind) {
         // Page and lesson already have headings; maintain hierarchy while giving
@@ -41,6 +55,13 @@ export function LessonMarkdown({ source }: { source: string }) {
         }
         case "paragraph": return <p key={i} className="whitespace-pre-wrap"><Inline text={block.text}/></p>;
         case "quote": return <blockquote key={i} className="whitespace-pre-wrap rounded-r-lg border-l-4 border-primary bg-primary/5 px-4 py-3"><Inline text={block.text}/></blockquote>;
+        case "callout": {
+          const tone = block.tone;
+          const style = tone === "warning" || tone === "caution" ? "border-amber-600 bg-amber-500/10" : tone === "tip" ? "border-emerald-600 bg-emerald-500/10" : "border-primary bg-primary/5";
+          return <aside key={i} aria-label={tone} className={"space-y-1 rounded-r-lg border-l-4 px-4 py-3 " + style}>
+            <p className="font-semibold capitalize">{tone}</p><p className="whitespace-pre-wrap"><Inline text={block.text}/></p>
+          </aside>;
+        }
         case "rule": return <hr key={i} className="border-border"/>;
         case "code": return <CodeBlock key={i} language={block.language} text={block.text}/>;
         case "list": {

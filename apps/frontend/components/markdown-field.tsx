@@ -14,7 +14,9 @@ const tools = [
   { name: "Inline code", before: "`", after: "`", placeholder: "querySelector()" },
   { name: "Code block", before: "\n```javascript\n", after: "\n```\n", placeholder: "// Your code" },
   { name: "List", before: "\n- ", after: "\n", placeholder: "List item" },
-  { name: "Tip", before: "\n> ", after: "\n", placeholder: "Remember this" },
+  { name: "Tip", before: "\n> [!TIP]\n> ", after: "\n", placeholder: "Remember this" },
+  { name: "Note", before: "\n> [!NOTE]\n> ", after: "\n", placeholder: "Key information" },
+  { name: "Warning", before: "\n> [!WARNING]\n> ", after: "\n", placeholder: "Avoid this mistake" },
   { name: "Table", before: "\n| Topic | Explanation |\n| --- | --- |\n| ", after: " | Example |\n", placeholder: "Concept" },
   { name: "Link", before: "[", after: "](https://example.com)\n", placeholder: "Resource title" },
 ] as const;
@@ -23,7 +25,7 @@ export function MarkdownField({ label, value, onChange, maxLength }: { label: st
   const id = useId();
   const area = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState(false);
+  const [mode, setMode] = useState<"edit" | "split" | "preview">("edit");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const insert = (tool: typeof tools[number]) => {
@@ -57,15 +59,18 @@ export function MarkdownField({ label, value, onChange, maxLength }: { label: st
     <div className="flex flex-wrap items-center justify-between gap-2">
       <label htmlFor={id} className="text-sm font-semibold">{label}</label>
       <div className="flex flex-wrap gap-1">
-        <Button type="button" size="sm" variant={preview ? "outline" : "default"} aria-pressed={!preview} onClick={() => setPreview(false)}>Edit</Button>
-        <Button type="button" size="sm" variant={preview ? "default" : "outline"} aria-pressed={preview} onClick={() => setPreview(true)}>Preview</Button>
+        <Button type="button" size="sm" variant={mode === "edit" ? "default" : "outline"} aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>Edit</Button>
+        <Button type="button" size="sm" variant={mode === "split" ? "default" : "outline"} aria-pressed={mode === "split"} onClick={() => setMode("split")}>Split</Button>
+        <Button type="button" size="sm" variant={mode === "preview" ? "default" : "outline"} aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>Preview</Button>
       </div>
     </div>
-    {!preview && <div className="flex flex-wrap gap-1" aria-label={label + " formatting"}>
+    {mode !== "preview" && <div className="flex flex-wrap gap-1" aria-label={label + " formatting"}>
       {tools.map(tool => <Button key={tool.name} type="button" size="sm" variant="outline" aria-label={label + ": " + tool.name} onClick={() => insert(tool)}>{tool.name}</Button>)}
     </div>}
-    {preview ? <div role="region" aria-label={label + " preview"} className="min-h-32 rounded-lg border border-border p-3 sm:p-5">{value.trim() ? <LessonMarkdown source={value}/> : <p className="text-sm text-muted-foreground">No content yet.</p>}</div> :
-      <textarea id={id} ref={area} value={value} onChange={e => { setMessage(""); onChange(e.target.value); }} maxLength={maxLength} className="min-h-40 w-full min-w-0 rounded-lg border border-border bg-background p-3 font-mono text-sm leading-6" />}
+    <div className={"grid min-w-0 gap-3 " + (mode === "split" ? "xl:grid-cols-2" : "grid-cols-1")}>
+      {mode !== "preview" && <textarea id={id} ref={area} value={value} onChange={e => { setMessage(""); onChange(e.target.value); }} maxLength={maxLength} className="min-h-40 w-full min-w-0 rounded-lg border border-border bg-background p-3 font-mono text-sm leading-6" />}
+      {mode !== "edit" && <div role="region" aria-label={label + " preview"} className="min-h-32 min-w-0 rounded-lg border border-border p-3 sm:p-5">{value.trim() ? <LessonMarkdown source={value}/> : <p className="text-sm text-muted-foreground">No content yet.</p>}</div>}
+    </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap gap-1">
         <input type="file" ref={fileInput} accept=".md,.markdown,.txt" aria-label={label + " Markdown file"} className="sr-only" tabIndex={-1} onChange={e => { void importFile(e.target.files?.[0]); e.target.value = ""; }}/>
