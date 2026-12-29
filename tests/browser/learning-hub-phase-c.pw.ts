@@ -39,9 +39,22 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       const panel = staff.locator("section").filter({ has: staff.getByRole("heading", { name: "Interactive Learning Hub", exact: true }) }).last();
       await panel.getByRole("button", { name: "Create library version" }).click();
       await panel.getByLabel("Lesson title").fill("Synthetic mobile HTML lesson");
-      await panel.getByLabel("Preparation / concept explanation").fill("Recognize HTML headings and structure.");
-      await panel.getByLabel("In-class activities").fill("Implement the starter markup.");
-      await panel.getByLabel("Practical challenge and after-class instructions").fill("Write a heading and explain it.");
+      await panel.getByLabel("Read — core explanation").fill("Recognize HTML headings and structure.");
+      await panel.getByLabel("Try — guided activities").fill("Implement the starter markup.");
+      await panel.getByLabel("Test — practical challenge").fill("Write a heading and explain it.");
+      await panel.getByRole("button", { name: "Add reading card" }).click();
+      await panel.getByLabel("Reading title 1").fill("Understand headings");
+      await panel.getByLabel("Reading text 1").fill("A semantic heading describes the structure.");
+      await panel.getByRole("button", { name: "Add runnable example" }).click();
+      await panel.getByLabel("Example title 1").fill("Example one");
+      await panel.getByLabel("Example explanation 1").fill("Run this example and inspect the heading.");
+      await panel.getByLabel("Example 1 HTML").fill("<h1>First example</h1>");
+      await panel.getByRole("button", { name: "Add runnable example" }).click();
+      await panel.getByLabel("Example title 2").fill("Example two");
+      await panel.getByLabel("Example explanation 2").fill("Inspect another independent example.");
+      await panel.getByLabel("Example 2 HTML").fill("<h2>Second example</h2>");
+      await panel.getByRole("button", { name: "Add test criterion" }).click();
+      await panel.getByLabel("Test criterion 1").fill("The heading appears.");
       for (let i = 0; i < 5; i++) {
         const question = panel.locator("details").nth(i);
         await question.getByLabel("Concept", { exact: true }).fill("Concept " + (i + 1));
@@ -96,13 +109,29 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.getByRole("link", { name: /Week 2.*Synthetic CSS foundations/ })).toBeVisible();
       await mobile.getByRole("link", { name: /Week 1.*Synthetic HTML foundations/ }).click();
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
-      await expect(mobile.getByRole("button", { name: "Submit readiness" })).toBeDisabled();
+      await expect(mobile.getByRole("heading", { name: "Understand headings" })).toBeVisible();
+      await mobile.getByRole("button", { name: "Continue to Try" }).click();
+      await mobile.getByRole("button", { name: "Run code" }).click();
+      await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("First example")).toBeVisible();
+      await mobile.getByLabel("Choose an example").selectOption("1");
+      await mobile.getByLabel("HTML editor").fill("<h2>Edited second example</h2>");
+      await mobile.getByRole("button", { name: "Run code" }).click();
+      await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("Edited second example")).toBeVisible();
+      await mobile.getByLabel("Choose an example").selectOption("0");
+      await expect(mobile.getByLabel("HTML editor")).toHaveValue("<h1>First example</h1>");
+      await mobile.getByRole("button", { name: "Continue to Test" }).click();
+      await expect(mobile.getByLabel("HTML editor")).toHaveValue("<main><h1>My page</h1></main>");
+      await mobile.getByRole("checkbox", { name: "The heading appears." }).check();
+      await expect(mobile.getByText("1 of 1 checks marked")).toBeVisible();
+      await expect(mobile.getByRole("button", { name: "Submit final practice" })).toBeDisabled();
+      await mobile.getByRole("button", { name: "Go to Quiz" }).click();
+      await expect(mobile.getByRole("button", { name: "Submit quiz" })).toBeDisabled();
       for (const group of await mobile.locator("fieldset").filter({ hasText: "Synthetic question" }).all()) {
         await group.getByRole("radio", { name: "Choice 1", exact: true }).check();
       }
-      await mobile.getByRole("button", { name: "Submit readiness" }).click();
+      await mobile.getByRole("button", { name: "Submit quiz" }).click();
       await expect(mobile.getByText("Recorded: 5/5", { exact: true })).toBeVisible();
-      await mobile.getByRole("button", { name: "During class" }).click();
+      await mobile.getByRole("button", { name: "Return to Test" }).click();
       await mobile.getByLabel("HTML editor").fill('<h1>My heading</h1><p id="security">Checking</p>');
       await mobile.getByRole("button", { name: "JS", exact: true }).click();
       await mobile.getByLabel("JS editor").fill(`let result = "unsafe"; try { parent.document.body; } catch { result = "parent blocked"; }
@@ -111,15 +140,15 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(iframe).toHaveAttribute("sandbox", "allow-scripts");
       await mobile.getByRole("button", { name: "Run code" }).click();
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("parent blocked / network blocked")).toBeVisible();
-      await mobile.getByRole("button", { name: "After class" }).click();
       await mobile.getByLabel("Reflection", { exact: true }).fill("I used a semantic heading.");
       await noHorizontalOverflow(mobile);
       await mobile.getByRole("button", { name: "Submit final practice" }).click();
       await expect(mobile.getByText("Practice submitted", { exact: true })).toBeVisible();
       await mobile.reload();
       await expect(mobile).toHaveURL(/\/learning\/ilh-ci-week$/);
+      await mobile.getByRole("button", { name: /Quiz.*Saved quiz/ }).click();
       await expect(mobile.getByText("Recorded: 5/5", { exact: true })).toBeVisible();
-      await mobile.getByRole("button", { name: "After class" }).click();
+      await mobile.getByRole("button", { name: "Return to Test" }).click();
       await expect(mobile.getByText("Practice submitted", { exact: true })).toBeVisible();
 
       const other = await studentB.newPage();
@@ -146,7 +175,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await panel.getByRole("button", { name: "Record feedback" }).click();
       await expect(panel.getByText("Good semantic heading.", { exact: false })).toBeVisible();
       await mobile.getByRole("button", { name: "Reload saved progress" }).click();
-      await mobile.getByRole("button", { name: "After class" }).click();
+      await mobile.getByRole("button", { name: /Test.*Submission saved/ }).click();
       await expect(mobile.getByText("Lecturer feedback: Good semantic heading.")).toBeVisible();
       await staff.getByLabel("Course section").selectOption(B);
       const rowB = panel.getByRole("row").filter({ hasText: "Synthetic student B" });
