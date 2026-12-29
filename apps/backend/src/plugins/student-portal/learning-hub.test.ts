@@ -23,6 +23,20 @@ describe("Learning Hub formative boundary", () => {
       expect(Object.keys(q).sort()).toEqual(["concept", "options", "prompt"]);
     }
   });
+  test("structured lesson content is optional, bounded and visible without answer keys", () => {
+    const reading = [{ title: "DOM", text: "Select an element." }];
+    const examples = [{ title: "Change text", explanation: "Run the example.", starter: { html: "<p>Test</p>", css: "", js: "" } }];
+    const checks = ["The text changes."];
+    const structured = LearningHubLessonContentSchema.parse({ ...content, reading, examples, checks });
+    expect(studentContent(structured).reading).toEqual(reading);
+    expect(studentContent(structured).examples).toEqual(examples);
+    expect(studentContent(structured).checks).toEqual(checks);
+    expect(studentContent(structured).questions[0]).not.toHaveProperty("correct");
+    expect(studentContent(content).examples).toBeUndefined();
+    expect(LearningHubLessonContentSchema.safeParse({ ...content, examples: Array(9).fill(examples[0]) }).success).toBe(false);
+    expect(LearningHubLessonContentSchema.safeParse({ ...content, checks: [""] }).success).toBe(false);
+    expect(LearningHubLessonContentSchema.safeParse({ ...content, reading: [{ title: "DOM", text: "hello", extra: true }] }).success).toBe(false);
+  });
   test("server scores correct and zero separately and rejects incomplete/invalid inputs", () => {
     expect(scoreReadiness(content, [0,1,2,3,0])).toBe(5);
     expect(scoreReadiness(content, [1,2,3,0,1])).toBe(0);
