@@ -69,11 +69,41 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
     <p className="text-sm">Library version {version + 1} for this approved week. Earlier published versions remain unchanged.</p>
     {index.library.length > 0 && <div className="flex flex-wrap gap-2"><select aria-label="Copy existing library version" className={inputClass} value={copyId} onChange={(e) => setCopyId(e.target.value)}><option value="">Start from existing content (optional)</option>{index.library.map((v) => <option key={v.id} value={v.id}>{v.title} · Week {v.week} · v{v.version}</option>)}</select><Button variant="outline" disabled={!copyId || busy} onClick={copy}>Load content for editing</Button></div>}
     <Field label="Lesson title" value={content.title} maxLength={160} onChange={(v) => change("title", v)} />
-    <Field label="Preparation / concept explanation" multiline value={content.preparation} maxLength={3000} onChange={(v) => change("preparation", v)} />
-    <Field label="In-class activities" multiline value={content.inClass} maxLength={3000} onChange={(v) => change("inClass", v)} />
-    <Field label="Practical challenge and after-class instructions" multiline value={content.task} maxLength={3000} onChange={(v) => change("task", v)} />
+    <Field label="Read — core explanation" multiline value={content.preparation} maxLength={3000} onChange={(v) => change("preparation", v)} />
+    <Field label="Try — guided activities" multiline value={content.inClass} maxLength={3000} onChange={(v) => change("inClass", v)} />
+    <Field label="Test — practical challenge" multiline value={content.task} maxLength={3000} onChange={(v) => change("task", v)} />
     {(["html", "css", "js"] as const).map((key) => <Field key={key} label={"Starter " + key.toUpperCase()} multiline value={content.starter[key]} maxLength={12000} onChange={(v) => change("starter", { ...content.starter, [key]: v })} />)}
-    <h4 className="font-semibold">Five readiness questions</h4>
+    <section className="space-y-3 rounded-xl border border-border p-3">
+      <h4 className="font-semibold">Read — structured reading cards (optional)</h4>
+      <p className="text-sm text-muted-foreground">If provided, these replace the core explanation on the student Read page. Leave blank to use the core explanation above.</p>
+      {(content.reading ?? []).map((block, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+        <Field label={"Reading title " + (i + 1)} value={block.title} maxLength={160} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
+        <Field label={"Reading text " + (i + 1)} multiline value={block.text} maxLength={3000} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
+        <Button variant="outline" onClick={() => change("reading", (content.reading ?? []).filter((_, j) => j !== i))}>Remove reading {i + 1}</Button>
+      </div>)}
+      <Button variant="outline" disabled={(content.reading?.length ?? 0) >= 12} onClick={() => change("reading", [...(content.reading ?? []), { title: "", text: "" }])}>Add reading card</Button>
+    </section>
+    <section className="space-y-3 rounded-xl border border-border p-3">
+      <h4 className="font-semibold">Try — runnable examples (optional)</h4>
+      <p className="text-sm text-muted-foreground">Each example has its own editable code. The challenge starter above remains separate from examples.</p>
+      {(content.examples ?? []).map((example, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+        <Field label={"Example title " + (i + 1)} value={example.title} maxLength={160} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
+        <Field label={"Example explanation " + (i + 1)} multiline value={example.explanation} maxLength={1500} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, explanation: v } : b))} />
+        {(["html","css","js"] as const).map(key => <Field key={key} label={"Example " + (i + 1) + " " + key.toUpperCase()} multiline value={example.starter[key]} maxLength={12000} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, starter: { ...b.starter, [key]: v } } : b))} />)}
+        <Button variant="outline" onClick={() => change("examples", (content.examples ?? []).filter((_, j) => j !== i))}>Remove example {i + 1}</Button>
+      </div>)}
+      <Button variant="outline" disabled={(content.examples?.length ?? 0) >= 8} onClick={() => change("examples", [...(content.examples ?? []), { title: "", explanation: "", starter: { html: "", css: "", js: "" } }])}>Add runnable example</Button>
+    </section>
+    <section className="space-y-3 rounded-xl border border-border p-3">
+      <h4 className="font-semibold">Test — self-check criteria (optional)</h4>
+      <p className="text-sm text-muted-foreground">Write observable expected results. Students check them manually; these are not automatic grades.</p>
+      {(content.checks ?? []).map((check, i) => <div key={i} className="space-y-2">
+        <Field label={"Test criterion " + (i + 1)} value={check} maxLength={240} onChange={v => change("checks", (content.checks ?? []).map((b, j) => j === i ? v : b))} />
+        <Button variant="outline" onClick={() => change("checks", (content.checks ?? []).filter((_, j) => j !== i))}>Remove criterion {i + 1}</Button>
+      </div>)}
+      <Button variant="outline" disabled={(content.checks?.length ?? 0) >= 12} onClick={() => change("checks", [...(content.checks ?? []), ""])}>Add test criterion</Button>
+    </section>
+    <h4 className="font-semibold">Quiz — five formative questions</h4>
     {content.questions.map((q, i) => <details key={i} className="space-y-3 rounded-xl border border-border p-3" open><summary className="cursor-pointer font-medium">Question {i + 1}</summary>
       <Field label="Concept" value={q.concept} maxLength={120} onChange={(v) => changeQuestion(i, { concept: v })} />
       <Field label="Question" value={q.prompt} maxLength={400} onChange={(v) => changeQuestion(i, { prompt: v })} />
