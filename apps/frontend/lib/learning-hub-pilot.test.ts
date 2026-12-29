@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canShowLearningHubPilot, makePracticePreview, scorePractice } from "./learning-hub-pilot";
+import { canShowLearningHubPilot, learningHubIndexHref, learningHubWeekHref, lessonReadingBlocks, lessonPracticeChecks, lessonStageText, makePracticePreview, resolveLearningHubWeek, scorePractice } from "./learning-hub-pilot";
 
 const course = { offeringId: "pilot", code: "WEF201", lifecycle: "current" as const, specAvailable: true, weeks: [{ id: "week-1", week: 1, topic: "Topic", cloCodes: [], learningOutcomes: [], activities: [] }] };
 describe("learning hub pilot", () => {
@@ -14,6 +14,27 @@ describe("learning hub pilot", () => {
     expect(canShowLearningHubPilot(course, "other,pilot")).toBe(true);
     expect(canShowLearningHubPilot(course, "*")).toBe(true);
     expect(canShowLearningHubPilot({ ...course, code: "TSA301" }, "*")).toBe(false);
+  });
+  test("builds dedicated week URLs and resolves only approved, enabled weeks", () => {
+    const first = course.weeks[0]!;
+    const second = { ...first, id: "week-2", week: 2 };
+    const twoWeeks = { ...course, weeks: [...course.weeks, second] };
+    expect(learningHubIndexHref("pilot")).toBe("/portal/courses/pilot?tab=learning");
+    expect(learningHubWeekHref("pilot", "week-2")).toBe("/portal/courses/pilot/learning/week-2");
+    expect(learningHubWeekHref("class/one", "week?two")).toBe("/portal/courses/class%2Fone/learning/week%3Ftwo");
+    expect(resolveLearningHubWeek(twoWeeks, "week-1", "other")).toBeNull();
+    expect(resolveLearningHubWeek(twoWeeks, "unknown", "pilot")).toBeNull();
+    expect(resolveLearningHubWeek(twoWeeks, "week-1", "pilot")).toEqual({ week: first, previous: null, next: second });
+    expect(resolveLearningHubWeek(twoWeeks, "week-2", "pilot")).toEqual({ week: second, previous: first, next: null });
+  });
+  test("adapts legacy lesson stages without mutating source and prefers structured blocks", () => {
+    const preparation = "BEFORE CLASS — 60 minutes\n\n1. Functions\n2. DOM";
+    expect(lessonStageText(preparation)).toBe("1. Functions\n2. DOM");
+    expect(lessonReadingBlocks({ preparation }).map(b => b.text)).toEqual(["1. Functions", "2. DOM"]);
+    expect(lessonReadingBlocks({ preparation, reading: [{ title: "Concept", text: "Explanation" }] })).toEqual([{ title: "Concept", text: "Explanation" }]);
+    expect(lessonPracticeChecks({ task: "Test these cases: add; delete; zero tasks." })).toEqual(["add", "delete", "zero tasks."]);
+    expect(lessonPracticeChecks({ task: "Old task", checks: ["One result"] })).toEqual(["One result"]);
+    expect(lessonPracticeChecks({ task: "Old task" })).toEqual([]);
   });
   test("uses restrictive resource policies and escapes closing tags in CSS and JS", () => {
     const preview = makePracticePreview("<h1>Practice</h1>", "</STYLE><p>test", 'const s = "</script>";');

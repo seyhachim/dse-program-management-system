@@ -7,9 +7,16 @@ export const LearningHubQuestionSchema = z.object({
   correct: z.number().int().min(0).max(3), explanation: Text(500),
   concept: Text(120),
 }).strict().refine((q) => new Set(q.options.map((o) => o.toLowerCase())).size === 4, "Options must be distinct");
+const LearningHubStarterSchema = z.object({ html: z.string().max(12000), css: z.string().max(12000), js: z.string().max(12000) }).strict();
+export const LearningHubReadingBlockSchema = z.object({ title: Text(160), text: Text(3000) }).strict();
+export const LearningHubExampleSchema = z.object({ title: Text(160), explanation: Text(1500), starter: LearningHubStarterSchema }).strict();
 export const LearningHubLessonContentSchema = z.object({
   title: Text(160), preparation: Text(3000), inClass: Text(3000), task: Text(3000),
-  starter: z.object({ html: z.string().max(12000), css: z.string().max(12000), js: z.string().max(12000) }).strict(),
+  starter: LearningHubStarterSchema,
+  // Optional additive content: existing immutable lesson versions still parse exactly as before.
+  reading: z.array(LearningHubReadingBlockSchema).max(12).optional(),
+  examples: z.array(LearningHubExampleSchema).max(8).optional(),
+  checks: z.array(Text(240)).max(12).optional(),
   questions: z.array(LearningHubQuestionSchema).length(5),
 }).strict();
 export const PublishLearningHubLessonSchema = z.object({
