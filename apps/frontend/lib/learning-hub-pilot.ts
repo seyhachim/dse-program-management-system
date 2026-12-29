@@ -10,6 +10,22 @@ export function canShowLearningHubPilot(course: PilotCourse, configuredOfferingI
     course.specAvailable && course.weeks.length > 0);
 }
 
+export function learningHubIndexHref(offeringId: string): string {
+  return "/portal/courses/" + encodeURIComponent(offeringId) + "?tab=learning";
+}
+
+export function learningHubWeekHref(offeringId: string, weekId: string): string {
+  return "/portal/courses/" + encodeURIComponent(offeringId) + "/learning/" + encodeURIComponent(weekId);
+}
+
+// Resolve only an approved week belonging to the already authenticated course.
+export function resolveLearningHubWeek(course: PilotCourse, weekId: string, configuredOfferingId?: string) {
+  if (!canShowLearningHubPilot(course, configuredOfferingId)) return null;
+  const index = course.weeks.findIndex((week) => week.id === weekId);
+  if (index < 0) return null;
+  return { week: course.weeks[index]!, previous: course.weeks[index - 1] ?? null, next: course.weeks[index + 1] ?? null };
+}
+
 export function makePracticePreview(html: string, css: string, js: string): string {
   // The iframe must retain sandbox="allow-scripts" without allow-same-origin.
   // Generic student-authored code is not inserted into the PMS DOM.
