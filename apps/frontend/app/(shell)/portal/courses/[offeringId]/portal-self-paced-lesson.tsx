@@ -5,7 +5,8 @@ import { BookOpen, Code2, ClipboardCheck, FlaskConical, CheckCircle2, ChevronRig
 import type { LearningHubStudentWeek, LearningHubStudentContent } from "@dse-pms/shared-types";
 import { Button } from "@dse-pms/ui";
 import { learningHubApi } from "@/lib/learning-hub-api";
-import { lessonReadingBlocks, lessonPracticeChecks, lessonStageText, makePracticePreview } from "@/lib/learning-hub-pilot";
+import { LessonMarkdown } from "@/components/lesson-markdown";
+import { lessonPracticeChecks, lessonStageText, makePracticePreview } from "@/lib/learning-hub-pilot";
 
 const stages = [
   { id: "read", label: "Read", description: "Understand", icon: BookOpen },
@@ -60,7 +61,7 @@ export function SelfPacedLesson({ offeringId, data, onChange, onReload }: { offe
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
   const quizClosed = Boolean(lesson.schedule && clock >= Date.parse(lesson.schedule.readinessDueAt));
   const practiceClosed = Boolean(lesson.schedule && clock >= Date.parse(lesson.schedule.practiceDueAt));
-  const readings = lessonReadingBlocks(content);
+  const readings = content.reading ?? [];
   const checks = lessonPracticeChecks(content);
   const examples = content.examples ?? [];
   const [exampleIndex, setExampleIndex] = useState(0);
@@ -120,9 +121,9 @@ export function SelfPacedLesson({ offeringId, data, onChange, onReload }: { offe
     {error && <div role="alert" className="rounded-lg border border-border p-3 text-sm">{error} <span className="text-muted-foreground">Reload if the lesson has changed.</span></div>}
     {stage === "read" && <section aria-label="Read" className="mx-auto w-full max-w-4xl space-y-5">
       <h4 className="text-lg font-semibold">Learn the concepts</h4>
-      {readings.map((block, i) => <article key={i} className="space-y-2 border-b border-border pb-5">
-        <h5 className="text-base font-semibold text-primary sm:text-lg">{block.title}</h5><p className="whitespace-pre-wrap break-words text-base leading-8">{block.text}</p>
-      </article>)}
+      {readings.length ? readings.map((block, i) => <article key={i} className="space-y-3 border-b border-border pb-5">
+        <h5 className="text-xl font-semibold text-primary">{block.title}</h5><LessonMarkdown source={block.text}/>
+      </article>) : <LessonMarkdown source={lessonStageText(content.preparation)}/>}
       <div className="flex justify-end"><Button onClick={() => { setReadDone(true); go("try"); }}>Continue to Try <ChevronRight className="h-4 w-4"/></Button></div>
     </section>}
     {stage === "try" && <section aria-label="Try" className="space-y-3">
@@ -133,15 +134,15 @@ export function SelfPacedLesson({ offeringId, data, onChange, onReload }: { offe
           {examples.map((item, i) => <option key={i} value={i}>{i+1}. {item.title}</option>)}
         </select>
       </div>}
-      {example && exampleCode ? <><article className={panelClass}><h5 className="font-semibold">{example.title}</h5><p className="whitespace-pre-wrap break-words text-sm leading-7">{example.explanation}</p></article>
+      {example && exampleCode ? <><article className={panelClass}><h5 className="font-semibold">{example.title}</h5><LessonMarkdown source={example.explanation}/></article>
         <Playground key={"example-" + exampleIndex} code={exampleCode} starter={example.starter} onChange={value => setExampleDrafts(old => old.map((c, i) => i === exampleIndex ? value : c))}/>
         <p className="text-xs text-muted-foreground">Example edits are separate from your final challenge.</p></>
         : <Playground code={challenge} starter={content.starter} onChange={setChallenge}/>}
-      <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Guided practice instructions</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7">{lessonStageText(content.inClass)}</p></details>
+      <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Guided practice instructions</summary><div className="mt-3"><LessonMarkdown source={lessonStageText(content.inClass)}/></div></details>
       <div className="flex justify-end"><Button onClick={() => { setTryDone(true); go("test"); }}>Continue to Test <ChevronRight className="h-4 w-4"/></Button></div>
     </section>}
     {stage === "test" && <section aria-label="Test" className="space-y-3">
-      <article className={panelClass}><h4 className="text-lg font-semibold">Independent coding challenge</h4><p className="whitespace-pre-wrap break-words text-sm leading-7">{lessonStageText(content.task)}</p></article>
+      <article className={panelClass}><h4 className="text-lg font-semibold">Independent coding challenge</h4><LessonMarkdown source={lessonStageText(content.task)}/></article>
       <Playground code={challenge} starter={content.starter} onChange={setChallenge}/>
       {checks.length > 0 && <div className={panelClass}><h4 className="font-semibold">Self-check your results</h4><p className="text-xs text-muted-foreground">Manual checklist for this session, not an automated grade. Run your code and verify each result.</p>
         {checks.map((check, i) => <label key={i} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={checked.includes(i)} onChange={e => setChecked(old => e.target.checked ? [...old, i] : old.filter(n => n !== i))} className="mt-1"/><span className="break-words">{check}</span></label>)}
