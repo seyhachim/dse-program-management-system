@@ -13,6 +13,7 @@ try {
   const course = await prisma.course.create({ data: { code: "WEF201", title: "Synthetic Web Engineering", programmeId: programme.id } });
   const spec = await prisma.courseSpec.create({ data: { courseId: course.id, reviewStatus: "Approved" } });
   await prisma.courseSpecWeek.create({ data: { id: "ilh-ci-week", courseSpecId: spec.id, order: 0, week: 1, topic: "Synthetic HTML foundations" } });
+  await prisma.courseSpecWeek.create({ data: { id: "ilh-ci-week-2", courseSpecId: spec.id, order: 1, week: 2, topic: "Synthetic CSS foundations" } });
   for (const section of ["A", "B"]) {
     const offering = await prisma.offering.create({ data: { id: "ilh-ci-class-" + section.toLowerCase(), courseId: course.id,
       courseSpecId: spec.id, lecturerId: lecturer.id, term: "ILH-CI", sectionCode: section, status: "Active", capacity: 10 } });
