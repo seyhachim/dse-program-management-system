@@ -1,4 +1,4 @@
-import { Topbar } from "../../../../../topbar";
+import { LearningWeekHeader } from "./learning-week-header";
 import { PortalLearningHubWeek } from "../../portal-learning-hub-pilot";
 
 export default async function PortalLearningWeekPage({
@@ -9,8 +9,8 @@ export default async function PortalLearningWeekPage({
   const { offeringId, weekId } = await params;
   return (
     <>
-      <Topbar title="Weekly lesson" subtitle="Interactive Learning Hub" />
-      <main className="flex-1 overflow-y-auto p-4 sm:p-5 md:p-7 lg:p-8">
+      <LearningWeekHeader />
+      <main className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
         <PortalLearningHubWeek key={offeringId + ":" + weekId} offeringId={offeringId} weekId={weekId} />
       </main>
     </>

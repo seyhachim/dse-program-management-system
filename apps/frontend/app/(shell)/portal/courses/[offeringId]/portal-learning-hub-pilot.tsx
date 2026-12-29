@@ -63,16 +63,16 @@ export function PortalLearningHubWeek({ offeringId, weekId }: { offeringId: stri
 
   const { week, previous, next } = resolved;
   return (
-    <article className="mx-auto w-full max-w-6xl space-y-4">
+    <article className="mx-auto w-full max-w-7xl space-y-5">
       <Link href={learningHubIndexHref(offeringId)} className={linkClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All weeks</Link>
-      <header className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-6">
+      <header className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-7">
         <p className="break-words text-sm font-medium text-muted-foreground">{data.code} · {data.title} · Class {data.sectionCode}</p>
-        <h2 className="break-words text-2xl font-bold">Week {week.week} · {week.topic || "Topic to be announced"}</h2>
+        <h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">Week {week.week} · {week.topic || "Topic to be announced"}</h2>
         {week.cloCodes.length > 0 && <p className="break-words text-sm text-muted-foreground">Published week CLO references: {week.cloCodes.join(", ")}</p>}
         {week.learningOutcomes.length > 0 && <div><h3 className="text-sm font-semibold">Learning objectives</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{week.learningOutcomes.map((outcome, i) => <li key={i}>{outcome}</li>)}</ul></div>}
       </header>
-      <section aria-label="Interactive Learning Hub" className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
-        <p className="text-sm text-muted-foreground">Self-paced formative learning. Quiz and practice do not affect grades, attendance or formal CLO attainment.</p>
+      <section aria-label="Interactive Learning Hub" className="space-y-4">
+        <p className="text-xs leading-relaxed text-muted-foreground">Self-paced formative learning. Quiz and practice do not affect grades, attendance or formal CLO attainment.</p>
         <WeekLoader key={offeringId + ":" + week.id} offeringId={offeringId} weekId={week.id} />
       </section>
       <nav aria-label="Teaching week navigation" className="flex flex-wrap justify-between gap-2">

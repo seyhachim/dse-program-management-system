@@ -100,6 +100,27 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await mobile.setViewportSize({ width: 375, height: 850 });
       await openLearning(mobile, A);
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
+      const focus = mobile.locator('[data-learning-focus="true"]');
+      await expect(focus).toBeVisible();
+      await expect(mobile.getByRole("navigation", { name: "Primary mobile navigation" })).toHaveCount(0);
+      await noHorizontalOverflow(mobile);
+      await mobile.getByRole("button", { name: "Exit Focus Mode" }).click();
+      await expect(mobile.locator('[data-learning-focus="false"]')).toBeVisible();
+      await expect(mobile.getByRole("navigation", { name: "Primary mobile navigation" })).toBeVisible();
+      await mobile.getByRole("button", { name: "Enter Focus Mode" }).click();
+      await expect(focus).toBeVisible();
+      for (const width of [768, 1280, 375]) {
+        await mobile.setViewportSize({ width, height: 850 });
+        await noHorizontalOverflow(mobile);
+        await expect(mobile.getByRole("button", { name: "Exit Focus Mode" })).toBeVisible();
+        if (width === 1280) {
+          await expect(mobile.getByAltText("DSE-PMS", { exact: true })).toHaveCount(0);
+          await mobile.getByRole("button", { name: "Exit Focus Mode" }).click();
+          // The desktop sidebar is restored, even if its saved state is collapsed.
+          await expect(mobile.getByAltText("DSE-PMS", { exact: true })).toHaveCount(1);
+          await mobile.getByRole("button", { name: "Enter Focus Mode" }).click();
+        }
+      }
       await mobile.getByRole("link", { name: "Next: Week 2" }).click();
       await expect(mobile).toHaveURL(/\/learning\/ilh-ci-week-2$/);
       await expect(mobile.getByText(/not published or not open/)).toBeVisible();
@@ -107,6 +128,8 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
       await mobile.getByRole("link", { name: "All weeks" }).click();
       await expect(mobile.getByRole("link", { name: /Week 2.*Synthetic CSS foundations/ })).toBeVisible();
+      await expect(mobile.getByRole("navigation", { name: "Primary mobile navigation" })).toBeVisible();
+      await expect(mobile.getByRole("button", { name: "Enter Focus Mode" })).toHaveCount(0);
       await mobile.getByRole("link", { name: /Week 1.*Synthetic HTML foundations/ }).click();
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
       await expect(mobile.getByRole("heading", { name: "Understand headings" })).toBeVisible();
@@ -115,6 +138,10 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("First example")).toBeVisible();
       await mobile.getByLabel("Choose an example").selectOption("1");
       await mobile.getByLabel("HTML editor").fill("<h2>Edited second example</h2>");
+      await mobile.getByRole("button", { name: "Exit Focus Mode" }).click();
+      await expect(mobile.getByLabel("HTML editor")).toHaveValue("<h2>Edited second example</h2>");
+      await mobile.getByRole("button", { name: "Enter Focus Mode" }).click();
+      await expect(mobile.getByLabel("HTML editor")).toHaveValue("<h2>Edited second example</h2>");
       await mobile.getByRole("button", { name: "Run code" }).click();
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("Edited second example")).toBeVisible();
       await mobile.getByLabel("Choose an example").selectOption("0");
