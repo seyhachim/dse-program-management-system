@@ -421,6 +421,9 @@ integrationDescribe("backend integration authorization boundaries", () => {
     });
     expect(correction.status).toBe(403);
     expect(errorMessage(correction.body)).toContain("courses:write");
+    const bulk = await request("/api/student-portal/manage/results/import-drafts", { method: "POST", token, body: {} });
+    expect(bulk.status).toBe(403);
+    expect(errorMessage(bulk.body)).toContain("courses:write");
   });
 
   test("QA reviewers can read QA knowledge but cannot edit academic course content", async () => {
