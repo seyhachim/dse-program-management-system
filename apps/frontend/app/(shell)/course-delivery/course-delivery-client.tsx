@@ -59,6 +59,7 @@ export function CourseDeliveryClient() {
   }, [offerings]);
 
   const selected = offerings.find((row) => row.offeringId === selectedId) ?? null;
+  const learningHubEnabled = Boolean(selected && selected.code === "WEF201" && selected.status === "Active" && selected.specificationStatus === "Approved" && learningHubOfferingEnabled(selected.offeringId, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID));
   const changed = async (message: string) => {
     setNotice(message);
     await queryClient.invalidateQueries({ queryKey: deliveryKey, exact: true });
@@ -73,7 +74,7 @@ export function CourseDeliveryClient() {
         title="Course Delivery"
         subtitle="Keep students informed, manage draft marks safely, publish results, and review privacy-safe feedback."
       />
-      <main className="flex-1 overflow-y-auto p-4 md:p-6">
+      <main aria-label="Course delivery workspace" className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
         <div className="mx-auto max-w-7xl space-y-5">
           <QueryRefreshStatus
             hasData={hasData}
@@ -86,7 +87,8 @@ export function CourseDeliveryClient() {
             <EmptyState />
           ) : selected ? (
             <>
-              <CourseHeader offerings={offerings} selected={selected} onSelect={setSelectedId} />
+              <CourseHeader offerings={offerings} selected={selected} onSelect={setSelectedId} learningHubEnabled={learningHubEnabled} />
+              <Link href="/course-delivery/result-access" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"><LockKeyhole className="h-4 w-4" aria-hidden="true"/> Result access</Link>
               <Link
                 href={"/course-delivery/activities/" + selected.offeringId}
                 className="inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted"
@@ -105,7 +107,7 @@ export function CourseDeliveryClient() {
                   Students will see assessment details only after approval.
                 </div>
               ) : null}
-              {selected.code === "WEF201" && selected.status === "Active" && selected.specificationStatus === "Approved" && learningHubOfferingEnabled(selected.offeringId, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID) ? <LearningHubPanel key={selected.offeringId} offeringId={selected.offeringId} /> : null}
+              {learningHubEnabled ? <div id="course-delivery-learning-hub" className="min-w-0 scroll-mt-3"><LearningHubPanel key={selected.offeringId} offeringId={selected.offeringId} /></div> : null}
               <Tabs defaultValue="announcements">
                 <TabsList className="max-w-full overflow-x-auto">
                   <TabsTrigger value="announcements">Announcements</TabsTrigger>
@@ -134,10 +136,11 @@ export function CourseDeliveryClient() {
   );
 }
 
-function CourseHeader({ offerings, selected, onSelect }: {
+function CourseHeader({ offerings, selected, onSelect, learningHubEnabled }: {
   offerings: CourseDeliveryOffering[];
   selected: CourseDeliveryOffering;
   onSelect: (id: string) => void;
+  learningHubEnabled: boolean;
 }) {
   const publishedResults = selected.assessments.reduce(
     (total, assessment) => total + assessment.results.filter((row) => row.publishedAt).length,
@@ -172,6 +175,7 @@ function CourseHeader({ offerings, selected, onSelect }: {
           </select>
         </label>
       </div>
+      {learningHubEnabled && <a href="#course-delivery-learning-hub" className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Open Learning Hub</a>}
       <div className="mt-5 grid gap-3 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-4">
         <Metric icon={UsersRound} label="Enrolled students" value={String(selected.studentCount)} />
         <Metric icon={ClipboardCheck} label="Assessments" value={String(selected.assessments.length)} />

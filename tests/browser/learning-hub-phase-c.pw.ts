@@ -33,10 +33,23 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
     await studentB.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: DEV_TOKEN_STORAGE_KEY, value: tokenB });
     try {
       const staff = await lecturer.newPage();
-      await staff.setViewportSize({ width: 375, height: 850 });
+      await staff.setViewportSize({ width: 375, height: 650 });
       await staff.goto("/course-delivery");
       await staff.getByLabel("Course section").selectOption(A);
       const panel = staff.locator("section").filter({ has: staff.getByRole("heading", { name: "Interactive Learning Hub", exact: true }) }).last();
+      const workspace = staff.locator('main[aria-label="Course delivery workspace"]');
+      await expect(workspace).toBeVisible();
+      await expect.poll(() => workspace.evaluate(e => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+      await workspace.hover();
+      await staff.mouse.wheel(0, 380);
+      await expect.poll(() => workspace.evaluate(e => e.scrollTop)).toBeGreaterThan(0);
+      await workspace.evaluate(e => { e.scrollTop = 0; });
+      await staff.getByRole("link", { name: "Open Learning Hub", exact: true }).click();
+      await expect(panel.getByRole("heading", { name: "Interactive Learning Hub", exact: true })).toBeInViewport();
+      await noHorizontalOverflow(staff);
+      await staff.setViewportSize({ width: 768, height: 800 });
+      await noHorizontalOverflow(staff);
+      await staff.setViewportSize({ width: 375, height: 850 });
       await panel.getByRole("button", { name: "Create library version" }).click();
       await panel.getByLabel("Lesson title").fill("Synthetic mobile HTML lesson");
       await panel.getByLabel("Read — core explanation", { exact: true }).fill("Recognize HTML headings and structure.");
