@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { CreateLearningHubLibraryVersionSchema, PublishLearningHubBatchSchema, type LearningHubLibraryDetail, type LearningHubLessonContent, type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission } from "@dse-pms/shared-types";
 import { Button } from "@dse-pms/ui";
 import { learningHubApi } from "@/lib/learning-hub-api";
+import { MarkdownField } from "@/components/markdown-field";
+import { LessonMarkdown } from "@/components/lesson-markdown";
 const errorText = (reason: unknown) => reason instanceof Error ? reason.message : "Learning Hub request failed";
 const initialContent = (): LearningHubLessonContent => ({
   title: "", preparation: "", inClass: "", task: "",
@@ -64,21 +66,21 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
     try { await learningHubApi.createLibrary(offeringId, parsed.data); onPublished(); }
     catch (reason) { setError(errorText(reason)); } finally { setBusy(false); }
   };
-  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Create shared content once. Save an immutable reviewed library version; students cannot see it until it is published to their class.</p>
+  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Create shared content once. Save an immutable reviewed library version; students cannot see it until it is published to their class. Use the formatting toolbar, paste Markdown or import a .md file. Preview before saving; media syntax opens a link rather than an embedded external image.</p>
     <label className="block space-y-1 text-sm font-medium">Approved teaching week<select value={weekId} onChange={(e) => { setWeekId(e.target.value); setReviewed(false); }} className={inputClass}>{index.weeks.map((w) => <option key={w.id} value={w.id}>Week {w.week} · {w.topic}</option>)}</select></label>
     <p className="text-sm">Library version {version + 1} for this approved week. Earlier published versions remain unchanged.</p>
     {index.library.length > 0 && <div className="flex flex-wrap gap-2"><select aria-label="Copy existing library version" className={inputClass} value={copyId} onChange={(e) => setCopyId(e.target.value)}><option value="">Start from existing content (optional)</option>{index.library.map((v) => <option key={v.id} value={v.id}>{v.title} · Week {v.week} · v{v.version}</option>)}</select><Button variant="outline" disabled={!copyId || busy} onClick={copy}>Load content for editing</Button></div>}
     <Field label="Lesson title" value={content.title} maxLength={160} onChange={(v) => change("title", v)} />
-    <Field label="Read — core explanation" multiline value={content.preparation} maxLength={3000} onChange={(v) => change("preparation", v)} />
-    <Field label="Try — guided activities" multiline value={content.inClass} maxLength={3000} onChange={(v) => change("inClass", v)} />
-    <Field label="Test — practical challenge" multiline value={content.task} maxLength={3000} onChange={(v) => change("task", v)} />
+    <MarkdownField label="Read — core explanation" value={content.preparation} maxLength={3000} onChange={(v) => change("preparation", v)} />
+    <MarkdownField label="Try — guided activities" value={content.inClass} maxLength={3000} onChange={(v) => change("inClass", v)} />
+    <MarkdownField label="Test — practical challenge" value={content.task} maxLength={3000} onChange={(v) => change("task", v)} />
     {(["html", "css", "js"] as const).map((key) => <Field key={key} label={"Starter " + key.toUpperCase()} multiline value={content.starter[key]} maxLength={12000} onChange={(v) => change("starter", { ...content.starter, [key]: v })} />)}
     <section className="space-y-3 rounded-xl border border-border p-3">
       <h4 className="font-semibold">Read — structured reading cards (optional)</h4>
       <p className="text-sm text-muted-foreground">If provided, these replace the core explanation on the student Read page. Leave blank to use the core explanation above.</p>
       {(content.reading ?? []).map((block, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
         <Field label={"Reading title " + (i + 1)} value={block.title} maxLength={160} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
-        <Field label={"Reading text " + (i + 1)} multiline value={block.text} maxLength={3000} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
+        <MarkdownField label={"Reading text " + (i + 1)} value={block.text} maxLength={3000} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
         <Button variant="outline" onClick={() => change("reading", (content.reading ?? []).filter((_, j) => j !== i))}>Remove reading {i + 1}</Button>
       </div>)}
       <Button variant="outline" disabled={(content.reading?.length ?? 0) >= 12} onClick={() => change("reading", [...(content.reading ?? []), { title: "", text: "" }])}>Add reading card</Button>
@@ -88,7 +90,7 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
       <p className="text-sm text-muted-foreground">Each example has its own editable code. The challenge starter above remains separate from examples.</p>
       {(content.examples ?? []).map((example, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
         <Field label={"Example title " + (i + 1)} value={example.title} maxLength={160} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
-        <Field label={"Example explanation " + (i + 1)} multiline value={example.explanation} maxLength={1500} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, explanation: v } : b))} />
+        <MarkdownField label={"Example explanation " + (i + 1)} value={example.explanation} maxLength={1500} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, explanation: v } : b))} />
         {(["html","css","js"] as const).map(key => <Field key={key} label={"Example " + (i + 1) + " " + key.toUpperCase()} multiline value={example.starter[key]} maxLength={12000} onChange={v => change("examples", (content.examples ?? []).map((b, j) => j === i ? { ...b, starter: { ...b.starter, [key]: v } } : b))} />)}
         <Button variant="outline" onClick={() => change("examples", (content.examples ?? []).filter((_, j) => j !== i))}>Remove example {i + 1}</Button>
       </div>)}
@@ -163,7 +165,11 @@ function BatchPublisher({ offeringId, index, libraryId, onPublished }: { offerin
   return <div className="space-y-4">
     {detail && <details className="rounded-lg border border-border p-3"><summary className="font-medium cursor-pointer">Review source lesson and answer key (staff only)</summary><div className="space-y-2 break-words text-sm">
       <p>{detail.title} — source Week {detail.week}: {detail.topic}</p>
-      <p className="whitespace-pre-wrap">{detail.content.preparation}</p><p className="whitespace-pre-wrap">{detail.content.inClass}</p><p className="whitespace-pre-wrap">{detail.content.task}</p>
+      <h5 className="font-semibold">Read</h5>
+      {detail.content.reading?.length ? detail.content.reading.map((block,i) => <div key={i} className="space-y-2"><h6 className="font-semibold">{block.title}</h6><LessonMarkdown source={block.text}/></div>) : <LessonMarkdown source={detail.content.preparation}/>}
+      <h5 className="font-semibold">Try</h5><LessonMarkdown source={detail.content.inClass}/>
+      {detail.content.examples?.map((example,i) => <div key={i} className="space-y-2"><h6 className="font-medium">{example.title}</h6><LessonMarkdown source={example.explanation}/></div>)}
+      <h5 className="font-semibold">Test</h5><LessonMarkdown source={detail.content.task}/>
       {(["html","css","js"] as const).map((k) => <pre key={k} className="whitespace-pre-wrap break-words">{detail.content.starter[k]}</pre>)}
       {detail.content.questions.map((q,i) => <p key={i}>{q.prompt} — {q.options[q.correct]} ({q.explanation})</p>)}
     </div></details>}
