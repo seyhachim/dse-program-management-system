@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CorrectFinalizedAssessmentResultInput } from "@dse-pms/shared-types";
+import { ImportAssessmentDraftsInput, CorrectFinalizedAssessmentResultInput } from "@dse-pms/shared-types";
 import { PortalConflictError } from "./service.ts";
 import {
   assertDraftWritable,
@@ -10,6 +10,16 @@ import {
 } from "./results-lifecycle.ts";
 
 describe("results lifecycle", () => {
+  test("bulk draft input rejects duplicates, blanks, invalid scores and extra fields", () => {
+    const id = "8da4e4dd-e41c-42ab-bbad-d36d001ab077";
+    const base = { offeringId: id, assessmentItemId: "a1", maxScore: 25, rows: [{ enrollmentId: id, score: 0 }] };
+    expect(ImportAssessmentDraftsInput.safeParse(base).success).toBe(true);
+    expect(ImportAssessmentDraftsInput.safeParse({ ...base, rows: [] }).success).toBe(false);
+    expect(ImportAssessmentDraftsInput.safeParse({ ...base, rows: [...base.rows, ...base.rows] }).success).toBe(false);
+    expect(ImportAssessmentDraftsInput.safeParse({ ...base, rows: [{ enrollmentId: id, score: "" }] }).success).toBe(false);
+    expect(ImportAssessmentDraftsInput.safeParse({ ...base, rows: [{ enrollmentId: id, score: 26 }] }).success).toBe(false);
+    expect(ImportAssessmentDraftsInput.safeParse({ ...base, publish: true }).success).toBe(false);
+  });
   test("allows draft rows to remain editable", () => {
     expect(() => assertDraftWritable(null)).not.toThrow();
   });
