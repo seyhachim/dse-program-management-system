@@ -39,7 +39,7 @@ import { canShowLearningHubPilot } from "@/lib/learning-hub-pilot";
 const COURSE_TAB_CLASS =
   "h-9 flex-none px-3 text-sm sm:px-4 data-active:bg-primary/10 data-active:text-primary data-active:shadow-none";
 
-export function PortalCourse({ offeringId }: { offeringId: string }) {
+export function PortalCourse({ offeringId, initialTab = "overview" }: { offeringId: string; initialTab?: "overview" | "learning" }) {
   const load = useCallback(
     () => studentPortalApi.course(offeringId),
     [offeringId],
@@ -53,6 +53,7 @@ export function PortalCourse({ offeringId }: { offeringId: string }) {
   }
 
   const publishedResults = data.assessments.filter((item) => item.result);
+  const showLearningHub = canShowLearningHubPilot(data, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
@@ -101,7 +102,7 @@ export function PortalCourse({ offeringId }: { offeringId: string }) {
         </div>
       </section>
 
-      <Tabs defaultValue="overview" className="gap-3">
+      <Tabs defaultValue={initialTab} className="gap-3">
         <TabsList
           aria-label="Course sections"
           className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-border/70 bg-card p-1 shadow-sm group-data-horizontal/tabs:h-auto"
@@ -201,8 +202,7 @@ export function PortalCourse({ offeringId }: { offeringId: string }) {
         </TabsContent>
 
         <TabsContent value="learning" className="mt-3 space-y-3">
-          {canShowLearningHubPilot(data, process.env.NEXT_PUBLIC_LEARNING_HUB_PILOT_OFFERING_ID) ? <PortalLearningHubPilot key={data.offeringId} course={data} /> : null}
-          {data.specAvailable && data.weeks.length ? (
+          {showLearningHub ? <PortalLearningHubPilot key={data.offeringId} course={data} /> : data.specAvailable && data.weeks.length ? (
             <Card title="Weekly topics" compact>
               <div className="space-y-2">
                 {data.weeks.map((week) => (
