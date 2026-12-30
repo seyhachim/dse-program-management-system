@@ -16,6 +16,7 @@ import {
   type SaveAssessmentGroupsInput,
   type SaveAssessmentIndividualComponentInput,
   type SaveAssessmentResultInput,
+  type ImportAssessmentDraftsInput,
   type SaveAssessmentCriterionScoresInput,
   type SaveAssessmentSourceCriterionScoresInput,
   type SetAssessmentDeadlineInput,
@@ -48,6 +49,8 @@ export const courseDeliveryApi = {
     api.post("/api/student-portal/manage/announcements", input),
   setDeadline: (input: SetAssessmentDeadlineInput) =>
     api.put("/api/student-portal/manage/deadlines", input),
+  importDrafts: (input: ImportAssessmentDraftsInput) =>
+    api.post<{ savedCount: number }>("/api/student-portal/manage/results/import-drafts", input),
   saveResult: (input: SaveAssessmentResultInput) =>
     api.put("/api/student-portal/manage/results", input),
   saveCriterionScores: (input: SaveAssessmentCriterionScoresInput) =>

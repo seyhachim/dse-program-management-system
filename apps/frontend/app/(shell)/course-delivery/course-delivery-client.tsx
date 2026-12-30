@@ -29,6 +29,7 @@ import { Topbar } from "../topbar";
 import { GroupAssessmentPanel } from "./group-assessment-panel";
 import { learningHubOfferingEnabled } from "@dse-pms/shared-types";
 import { LearningHubPanel } from "./learning-hub-panel";
+import { ResultImportPanel } from "./result-import-panel";
 
 export function CourseDeliveryClient() {
   const { me, loading: meLoading } = useMe();
@@ -334,7 +335,8 @@ function ResultsPanel({ offering, onChanged }: PanelProps) {
       ) : assessment ? (
         <Panel title={assessment.name} description={allPublished ? "Published results are locked against ordinary edits." : `${draftCount} of ${assessment.results.length} student marks saved as drafts.`}>
           <div className="space-y-3">
-            {assessment.results.map((row) => assessment.instrumentKind === "marking_scheme" ? <MarkingSchemeResultRow key={`${assessment.id}:${row.enrollmentId}`} assessment={assessment} row={row} onChanged={onChanged} /> : <ResultRow key={`${assessment.id}:${row.enrollmentId}`} assessment={assessment} row={row} onChanged={onChanged} />)}
+            {offering.status === "Active" && offering.specificationStatus === "Approved" && !assessment.rubricId && assessment.instrumentKind !== "marking_scheme" && <ResultImportPanel key={offering.offeringId + ":" + assessment.id} offering={offering} assessment={assessment} onChanged={onChanged}/>}
+            {assessment.results.map((row) => assessment.instrumentKind === "marking_scheme" ? <MarkingSchemeResultRow key={`${assessment.id}:${row.enrollmentId}`} assessment={assessment} row={row} onChanged={onChanged} /> : <ResultRow key={`${assessment.id}:${row.enrollmentId}:${row.score}:${row.maxScore}:${row.publishedAt}`} assessment={assessment} row={row} onChanged={onChanged} />)}
             {!assessment.results.length ? <Muted>No students are enrolled in this section.</Muted> : null}
           </div>
         </Panel>

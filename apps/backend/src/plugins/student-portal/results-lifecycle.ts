@@ -9,6 +9,7 @@ import type {
   PublishAssessmentResultsInput,
   PublishAssessmentResultsResponse,
   SaveAssessmentResultInput,
+  ImportAssessmentDraftsInput,
   SaveAssessmentCriterionScoresInput,
 } from "@dse-pms/shared-types";
 import { prisma } from "../../core/db/prisma.ts";
@@ -373,6 +374,41 @@ export const resultsLifecycleService = {
         }),
       ),
     };
+  },
+
+  async importDrafts(authorId: string, programmeWide: boolean, input: ImportAssessmentDraftsInput) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Offering" WHERE "id" = ${input.offeringId} FOR UPDATE`;
+        const offering = await tx.offering.findUnique({
+          where: { id: input.offeringId },
+          include: { coLecturers: true, enrollments: { select: { id: true } }, courseSpec: { include: { assessmentItems: true } } },
+        });
+        if (!offering) throw new PortalNotFoundError("Offering not found");
+        if (!canManageOfferingResults(authorId, programmeWide, offering.lecturerId, offering.coLecturers.map(row => row.lecturerId))) throw new PortalAccessError("You are not assigned to this offering");
+        const spec = offering.courseSpec;
+        if (offering.status !== "Active" || spec?.reviewStatus !== "Approved") throw new PortalConflictError("An active offering with an Approved CourseSpec is required");
+        const assessment = spec.assessmentItems.find(row => row.id === input.assessmentItemId && row.status === "Active");
+        if (!assessment) throw new PortalNotFoundError("Active assessment not found");
+        if (assessment.mode !== "Individual" || assessment.rubricId) throw new PortalConflictError("Import requires an ordinary individual assessment without a linked rubric or marking scheme");
+        const roster = new Set(offering.enrollments.map(row => row.id));
+        if (input.rows.some(row => !roster.has(row.enrollmentId))) throw new PortalConflictError("Imported enrollment is outside the selected offering");
+        const existing = await tx.assessmentResult.findMany({
+          where: { enrollmentId: { in: [...roster] }, courseSpecId: spec.id, assessmentItemId: assessment.id },
+          select: { enrollmentId: true, maxScore: true },
+        });
+        const existingIds = new Set(existing.map(row => row.enrollmentId));
+        if (input.rows.some(row => existingIds.has(row.enrollmentId))) throw new PortalConflictError("Existing marks cannot be overwritten. Refresh the template.");
+        if (existing.some(row => row.maxScore !== input.maxScore)) throw new PortalConflictError("Maximum must match existing marks for this assessment");
+        const result = await tx.assessmentResult.createMany({
+          data: input.rows.map(row => ({ enrollmentId: row.enrollmentId, courseSpecId: spec.id, assessmentItemId: assessment.id, score: row.score, maxScore: input.maxScore, feedback: "" })),
+        });
+        return { savedCount: result.count };
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && (error.code === "P2002" || error.code === "P2034")) throw new PortalConflictError("Markbook changed concurrently. No import was committed; refresh and try again.");
+      throw error;
+    }
   },
 
   async saveDraft(
