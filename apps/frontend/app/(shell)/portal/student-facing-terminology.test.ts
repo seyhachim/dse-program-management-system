@@ -6,6 +6,7 @@ const STUDENT_SURFACES = [
   ["courses", "./courses/portal-courses.tsx"],
   ["courses page", "./courses/page.tsx"],
   ["course detail", "./courses/[offeringId]/portal-course.tsx"],
+  ["course resources", "./courses/[offeringId]/portal-course-resources.tsx"],
   ["course detail page", "./courses/[offeringId]/page.tsx"],
   ["assessments", "./assessments/portal-assessments.tsx"],
   ["assessments page", "./assessments/page.tsx"],
@@ -42,7 +43,9 @@ describe("core Student Portal terminology", () => {
     expect(contents).toContain('Card title="Weekly topics"');
     expect(contents).toContain('Card title="Assessment plan"');
     expect(contents).toContain('Card title="Published results"');
-    expect(contents).toContain('Card title="Learning resources"');
+    expect(contents).toContain("<PortalCourseResources resources={data.resources} />");
+    const resources = source("./courses/[offeringId]/portal-course-resources.tsx");
+    expect(resources).toContain(">Learning resources</h2>");
     expect(contents).not.toContain("cloCodes");
     expect(contents).not.toContain("downloadApprovedCourseDocument");
     expect(contents).not.toContain("Download approved document");

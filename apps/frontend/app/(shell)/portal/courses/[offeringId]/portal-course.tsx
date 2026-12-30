@@ -4,8 +4,6 @@ import { useCallback, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
-  ExternalLink,
-  FileCheck2,
   MessageSquareText,
   UserRound,
 } from "lucide-react";
@@ -32,6 +30,7 @@ import {
 } from "@/lib/student-portal";
 import { PortalError, PortalLoading, usePortalData } from "../../portal-state";
 import { PortalCourseAttendance } from "./portal-course-attendance";
+import { PortalCourseResources } from "./portal-course-resources";
 import { PortalCourseWeeklyNotes } from "./portal-course-weekly-notes";
 import { PortalLearningHubPilot } from "./portal-learning-hub-pilot";
 import { canShowLearningHubPilot } from "@/lib/learning-hub-pilot";
@@ -346,33 +345,7 @@ export function PortalCourse({ offeringId, initialTab = "overview" }: { offering
 
         <TabsContent value="resources" className="mt-3">
           {data.resources.length ? (
-            <Card title="Learning resources" compact>
-              <div className="grid gap-2 md:grid-cols-2">
-                {data.resources.map((item) => (
-                  <a
-                    key={item.id}
-                    href={item.url || undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-xl border border-border p-3 transition hover:border-primary/40"
-                  >
-                    <div className="flex items-start justify-between">
-                      <FileCheck2 className="h-4 w-4 text-primary" />
-                      {item.url ? (
-                        <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-                      ) : null}
-                    </div>
-                    <p className="mt-2 text-sm font-medium">
-                      {item.title || item.resourceType}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {item.resourceType}
-                      {item.notes ? ` · ${item.notes}` : ""}
-                    </p>
-                  </a>
-                ))}
-              </div>
-            </Card>
+            <PortalCourseResources resources={data.resources} />
           ) : (
             <AvailabilityCard
               title="Resources"

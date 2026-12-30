@@ -19,7 +19,14 @@ describe("result import", () => {
     expect(result.errors).toEqual([]);
     expect(result.skipped).toBe(1);
     expect(result.input?.rows).toEqual([{ enrollmentId: "a", score: 0 }]);
-    expect(result.rows[0].studentName).toBe('សុខ, "A"');
+    expect(result.rows[0]?.studentName).toBe('សុខ, "A"');
+  });
+  test("rejects empty or incomplete CSV without throwing", () => {
+    for (const source of ["", "offering_id", csv("offering,assessment,a"), csv("offering,assessment,a,a,A,2")]) {
+      const result = previewResultImport(source, scope);
+      expect(result.input).toBeNull();
+      expect(result.errors.length).toBeGreaterThan(0);
+    }
   });
   test("rejects mixed maxima, existing marks, wrong context and duplicate rows", () => {
     for (const rows of [

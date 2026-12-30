@@ -11,7 +11,7 @@ const hasMark = (r: CourseDeliveryResultRow) => r.score !== null || r.maxScore !
 
 export function createResultTemplate(scope: Scope): string {
   const maxima = new Set(scope.roster.filter(hasMark).map(r => r.maxScore));
-  const maximum = maxima.size === 1 ? [...maxima][0] : null;
+  const maximum = maxima.size === 1 ? ([...maxima][0] ?? null) : null;
   return "\uFEFF" + [header, ...scope.roster.filter(r => !hasMark(r)).map(r => [
     scope.offeringId, scope.assessmentId, r.enrollmentId, safeCell(r.studentCode ?? ""), safeCell(r.studentName), "", maximum === null ? "" : String(maximum),
   ])].map(row => row.map(quote).join(",")).join("\r\n");
@@ -51,15 +51,17 @@ export function previewResultImport(text: string, scope: Scope): Preview {
   if (new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) { out.errors.push("File exceeds 1 MB."); return out; }
   let records: string[][];
   try { records = readCsv(text); } catch (e) { out.errors.push(e instanceof Error ? e.message : "Invalid CSV."); return out; }
-  if (!records.length || records[0].length !== header.length || records[0].some((v, i) => v !== header[i])) { out.errors.push("Use the downloaded template without changing the column headers."); return out; }
+  const headings = records[0];
+  if (!headings || headings.length !== header.length || headings.some((v, i) => v !== header[i])) { out.errors.push("Use the downloaded template without changing the column headers."); return out; }
   const roster = new Map(scope.roster.map(r => [r.enrollmentId, r]));
   const seen = new Set<string>();
   let maximum: number | null = null;
-  for (let i = 1; i < records.length; i++) {
-    const record = records[i];
+  for (const [index, record] of records.slice(1).entries()) {
+    const i = index + 1;
     const fail = (message: string) => out.errors.push("Row " + (i + 1) + ": " + message);
     if (record.length !== header.length) { fail("Incorrect number of columns."); continue; }
     const [offering, assessment, enrollment, , , rawScore, rawMax] = record;
+    if (offering === undefined || assessment === undefined || enrollment === undefined || rawScore === undefined || rawMax === undefined) { fail("Missing columns."); continue; }
     if (offering !== scope.offeringId || assessment !== scope.assessmentId) { fail("Wrong offering or assessment."); continue; }
     if (seen.has(enrollment)) { fail("Duplicate enrollment."); continue; }
     seen.add(enrollment);

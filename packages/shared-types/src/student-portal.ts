@@ -156,6 +156,13 @@ export interface PortalCourseDetail extends PortalCourseSummary {
     title: string;
     url: string;
     notes: string;
+    // Optional fields keep the legacy course detail response compatible.
+    section?: string;
+    kind?: string;
+    authors?: string;
+    publisher?: string;
+    year?: string;
+    isbn?: string;
   }>;
   totalCourseGrade: number | null;
   courseGradeComplete: boolean;

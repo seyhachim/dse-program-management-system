@@ -23,6 +23,79 @@ async function openLearning(page: Page, offering: string) {
 test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
   test.skip(process.env.LEARNING_HUB_BROWSER_TESTS !== "1", "Dedicated synthetic browser database required");
   test.describe.configure({ retries: 0 });
+  test("resources: exact approved rows, keyboard disclosure, safe links, and responsive themes", async ({ browser, request }) => {
+    const student = await newRoleContext(browser, "student");
+    const token = process.env.BROWSER_SMOKE_STUDENT_TOKEN!;
+    const coursePath = API + "/courses/" + A;
+    try {
+      const response = await request.get(coursePath, { headers: tokenHeader(token) });
+      expect(response.ok()).toBeTruthy();
+      const detail = await response.json();
+      expect(detail.specAvailable).toBe(true);
+      expect(detail.resources).toHaveLength(7);
+      expect(detail.resources.find((item: { title: string }) => item.title === "Synthetic reference book"))
+        .toMatchObject({ section: "Reference", kind: "RECOMMENDED", authors: "Example Author", isbn: "9781234567897" });
+      expect((await request.get(coursePath, { headers: tokenHeader(process.env.LEARNING_HUB_STUDENT_B_TOKEN!) })).status()).toBe(404);
+
+      const page = await student.newPage();
+      await page.setViewportSize({ width: 375, height: 850 });
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto("/portal/courses/" + A);
+      await page.getByRole("tab", { name: "Resources", exact: true }).click();
+      const resources = page.getByRole("region", { name: "Learning resources", exact: true });
+      await expect(resources.getByRole("heading", { name: "Learning resources" })).toBeVisible();
+      await expect(resources.locator("details")).toHaveCount(6);
+      const first = resources.locator("details").first();
+      await expect(first.locator("summary")).toContainText("Textbooks & books");
+      await expect(first.locator("summary")).toContainText("2 entries");
+      await expect(first).toHaveJSProperty("open", true);
+      await expect(resources.locator("details[open]")).toHaveCount(1);
+      await expect(resources.getByText("Synthetic textbook", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Required", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Recommended", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Example Author · Example Press · 2025 · ISBN 9781234567897")).toBeVisible();
+      await expect(first.getByRole("link")).toHaveCount(0);
+
+      const reference = resources.locator("details").nth(1);
+      const summary = reference.locator("summary");
+      await summary.focus();
+      await page.keyboard.press("Enter");
+      await expect(reference).toHaveJSProperty("open", true);
+      const external = reference.getByRole("link", { name: /Open Synthetic web reference/ });
+      await expect(external).toHaveAttribute("href", "https://example.org/reference");
+      await expect(external).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(external).toHaveAttribute("target", "_blank");
+      await summary.focus();
+      await page.keyboard.press("Space");
+      await expect(reference).toHaveJSProperty("open", false);
+      await summary.click();
+      for (let i = 2; i < 6; i++) await resources.locator("summary").nth(i).click();
+      await expect(resources.locator("details[open]")).toHaveCount(6);
+      await expect(resources.locator("li")).toHaveCount(7);
+      await expect(resources.getByText("Software / tool", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Lecture slides", { exact: true })).toBeVisible();
+      await expect(resources.getByText("Synthetic AI practice", { exact: true })).toBeVisible();
+      const legacy = resources.locator("li").filter({ hasText: "Synthetic legacy resource" });
+      await expect(legacy.getByText("Legacy type", { exact: true })).toBeVisible();
+      await expect(legacy.getByText("Link unavailable")).toBeVisible();
+      await expect(legacy.getByRole("link")).toHaveCount(0);
+      await expect(resources.locator('a[href^="javascript:"]')).toHaveCount(0);
+      for (const mode of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: mode });
+        await expect(page.locator("html")).toHaveClass(new RegExp("\\b" + mode + "\\b"));
+        for (const width of [320, 375, 768, 1024]) {
+          await page.setViewportSize({ width, height: 850 });
+          await noHorizontalOverflow(page);
+          await expect.poll(() => resources.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+        }
+      }
+      await page.getByRole("tab", { name: "Learning", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Interactive Learning Hub" })).toBeVisible();
+    } finally {
+      await student.close();
+    }
+  });
+
   test("lecturer authors once, publishes two schedules; student submits, lecturer reviews", async ({ browser, request }) => {
     test.setTimeout(150_000);
     const lecturer = await newRoleContext(browser, "lecturer");

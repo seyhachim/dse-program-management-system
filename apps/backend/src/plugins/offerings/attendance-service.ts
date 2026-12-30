@@ -1,9 +1,7 @@
 import type {
-  AttendanceMotivationBadge,
   AttendanceSessionSummary,
   AttendanceSessionView,
   AttendanceStatus,
-  AttendanceStudentSummary,
   SaveAttendanceInput,
   StudentsServiceContract,
 } from "@dse-pms/shared-types";
@@ -20,6 +18,7 @@ import {
 } from "./attendance-recheck-service.ts";
 import { attendanceWarningStudentIds } from "./attendance-warning-students.ts";
 import { ReferenceError } from "./service.ts";
+import { buildCourseAttendanceSummaries, type CourseAttendanceRow } from "./roll-call-history.ts";
 import { studentAttendanceHistoryService } from "./student-attendance-history-service.ts";
 
 const students = () => registry.get<StudentsServiceContract>("students").service;
@@ -69,19 +68,10 @@ interface PendingRow {
   createdAt: Date;
   resolvedAt: Date | null;
 }
-interface CourseAttendanceRow {
-  studentId: string;
-  status: AttendanceStatus;
-}
-
 function dateOnly(value: Date): string { return value.toISOString().slice(0, 10); }
 function dateValue(value: string): Date { return new Date(`${value}T00:00:00.000Z`); }
 function emptyCounts(): Record<AttendanceStatus, number> & { PermissionPending: number } {
   return { Present: 0, Absent: 0, Late: 0, Excused: 0, PermissionPending: 0 };
-}
-
-function emptyStudentCounts(): Record<AttendanceStatus, number> {
-  return { Present: 0, Absent: 0, Late: 0, Excused: 0 };
 }
 
 function logAttendanceSaveTiming(phase: string, startedAt: number): void {
@@ -91,43 +81,35 @@ function logAttendanceSaveTiming(phase: string, startedAt: number): void {
   console.warn(`[perf] attendance-save phase=${phase} duration=${durationMs.toFixed(1)}ms`);
 }
 
-function buildStudentAttendanceSummary(counts: Record<AttendanceStatus, number>): AttendanceStudentSummary {
-  const markedSessions = counts.Present + counts.Late + counts.Absent + counts.Excused;
-  const attendedSessions = counts.Present + counts.Late;
-  const attendanceRate = markedSessions === 0
-    ? null
-    : Math.round((attendedSessions / markedSessions) * 10_000) / 100;
-
-  // Keep the same motivational attendance semantics used by Student Portal badges:
-  // approved Excused absences remain academic records but are excluded from the badge denominator.
-  const eligibleSessions = counts.Present + counts.Late + counts.Absent;
-  const achievementRate = eligibleSessions === 0
-    ? null
-    : Math.round((attendedSessions / eligibleSessions) * 10_000) / 100;
-  const badges: AttendanceMotivationBadge[] = [];
-  if (eligibleSessions >= 3 && (achievementRate ?? 0) >= 90) badges.push("Great Start");
-  if (eligibleSessions >= 5 && (achievementRate ?? 0) >= 90) badges.push("Reliable Learner");
-  if (eligibleSessions >= 10 && achievementRate === 100) badges.push("Perfect Attendance");
-
-  return { attendanceRate, attendedSessions, markedSessions, counts, badges };
-}
-
-async function courseAttendanceSummaries(offeringId: string): Promise<Map<string, AttendanceStudentSummary>> {
-  const rows = await prisma.$queryRaw<CourseAttendanceRow[]>`
-    SELECT record."studentId", record."status"
-    FROM "pms_attendance"."AttendanceRecord" record
-    INNER JOIN "pms_attendance"."AttendanceSession" session ON session."id" = record."sessionId"
-    WHERE session."offeringId" = ${offeringId}
-  `;
-  const countsByStudent = new Map<string, Record<AttendanceStatus, number>>();
-  for (const row of rows) {
-    const counts = countsByStudent.get(row.studentId) ?? emptyStudentCounts();
-    counts[row.status] += 1;
-    countsByStudent.set(row.studentId, counts);
-  }
-  return new Map(
-    [...countsByStudent.entries()].map(([studentId, counts]) => [studentId, buildStudentAttendanceSummary(counts)]),
-  );
+async function courseAttendanceSummaries(offeringId: string) {
+  // One set-based read for the whole offering; no notes or checkpoint rows.
+  const [rows, noClassRows] = await Promise.all([
+    prisma.$queryRaw<CourseAttendanceRow[]>`
+      WITH sessions AS (
+        SELECT "id", "sessionDate" FROM "pms_attendance"."AttendanceSession" WHERE "offeringId" = ${offeringId}
+      ), observations AS (
+        SELECT r."sessionId", r."studentId", r."status", false AS "permissionPending"
+        FROM "pms_attendance"."AttendanceRecord" r JOIN sessions s ON s.id = r."sessionId"
+        UNION ALL
+        SELECT p."sessionId", p."studentId", NULL::text, true
+        FROM "pms_attendance"."AttendancePermissionPending" p JOIN sessions s ON s.id = p."sessionId"
+        WHERE p."resolvedAt" IS NULL
+      )
+      SELECT s.id AS "sessionId", s."sessionDate", o."studentId", o."status",
+             COALESCE(o."permissionPending", false) AS "permissionPending"
+      FROM sessions s LEFT JOIN observations o ON o."sessionId" = s.id
+      ORDER BY s."sessionDate", s.id
+    `,
+    prisma.$queryRaw<{ sessionDate: Date }[]>`
+      SELECT o."sessionDate"
+      FROM "pms_attendance"."TeachingSessionOccurrence" o
+      LEFT JOIN "pms_attendance"."TeachingSessionDelivery" d ON d."occurrenceId" = o.id
+      WHERE o."offeringId" = ${offeringId}
+      GROUP BY o."sessionDate"
+      HAVING bool_and(COALESCE(d."classOccurred" = false, false))
+    `,
+  ]);
+  return buildCourseAttendanceSummaries(rows, noClassRows.map((row) => dateOnly(row.sessionDate)));
 }
 
 function studentKhmerName(student: Awaited<ReturnType<StudentsServiceContract["findByIds"]>>[number]): string | null {
@@ -201,7 +183,7 @@ async function getAttendance(offeringId: string, date: string): Promise<Attendan
       studentName: attendance?.studentName ?? pending?.studentName ?? student.name,
       studentKhmerName: studentKhmerName(student),
       studentGender: studentGender(student),
-      attendanceSummary: summaryByStudent.get(studentId) ?? buildStudentAttendanceSummary(emptyStudentCounts()),
+      attendanceSummary: summaryByStudent(studentId),
       checkpoints: (checkpointByStudent.get(studentId) ?? []).map(toCheckpointView),
       recheckEligible: true,
       status: attendance?.status ?? null,
@@ -222,7 +204,7 @@ async function getAttendance(offeringId: string, date: string): Promise<Attendan
       studentName: historical.studentName,
       studentKhmerName: null,
       studentGender: null,
-      attendanceSummary: summaryByStudent.get(historical.studentId) ?? buildStudentAttendanceSummary(emptyStudentCounts()),
+      attendanceSummary: summaryByStudent(historical.studentId),
       checkpoints: (checkpointByStudent.get(historical.studentId) ?? []).map(toCheckpointView),
       recheckEligible: false,
       status: historical.status,
@@ -241,7 +223,7 @@ async function getAttendance(offeringId: string, date: string): Promise<Attendan
       studentName: pending.studentName,
       studentKhmerName: null,
       studentGender: null,
-      attendanceSummary: summaryByStudent.get(pending.studentId) ?? buildStudentAttendanceSummary(emptyStudentCounts()),
+      attendanceSummary: summaryByStudent(pending.studentId),
       checkpoints: (checkpointByStudent.get(pending.studentId) ?? []).map(toCheckpointView),
       recheckEligible: false,
       status: null,
@@ -260,7 +242,7 @@ async function getAttendance(offeringId: string, date: string): Promise<Attendan
       studentName: identity.studentName,
       studentKhmerName: null,
       studentGender: null,
-      attendanceSummary: summaryByStudent.get(studentId) ?? buildStudentAttendanceSummary(emptyStudentCounts()),
+      attendanceSummary: summaryByStudent(studentId),
       checkpoints: checkpoints.map(toCheckpointView),
       recheckEligible: false,
       status: null,
@@ -484,3 +466,4 @@ export const attendanceService = {
     return view;
   },
 };
+

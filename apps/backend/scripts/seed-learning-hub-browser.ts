@@ -14,6 +14,16 @@ try {
   const spec = await prisma.courseSpec.create({ data: { courseId: course.id, reviewStatus: "Approved" } });
   await prisma.courseSpecWeek.create({ data: { id: "ilh-ci-week", courseSpecId: spec.id, order: 0, week: 1, topic: "Synthetic HTML foundations" } });
   await prisma.courseSpecWeek.create({ data: { id: "ilh-ci-week-2", courseSpecId: spec.id, order: 1, week: 2, topic: "Synthetic CSS foundations" } });
+  // Synthetic approved-spec resources exercise the real portal API and UI.
+  await prisma.courseSpecResource.createMany({ data: [
+    { courseSpecId: spec.id, order: 0, resourceType: "TEXTBOOK", title: "Synthetic textbook", kind: "REQUIRED" },
+    { courseSpecId: spec.id, order: 1, section: "Reference", resourceType: "", title: "Synthetic reference book", kind: "RECOMMENDED", authors: "Example Author", publisher: "Example Press", year: "2025", isbn: "9781234567897" },
+    { courseSpecId: spec.id, order: 2, section: "Reference", resourceType: "", title: "Synthetic web reference", url: "https://example.org/reference" },
+    { courseSpecId: spec.id, order: 3, resourceType: "SOFTWARE_TOOL", title: "Synthetic editor", url: "https://example.org/editor" },
+    { courseSpecId: spec.id, order: 4, resourceType: "LECTURE_SLIDES", title: "Synthetic slides " + "x".repeat(180), notes: "Long token " + "y".repeat(180) },
+    { courseSpecId: spec.id, order: 5, resourceType: "AI tool", title: "Synthetic AI practice", notes: "Optional; verify generated output." },
+    { courseSpecId: spec.id, order: 6, resourceType: "Legacy type", title: "Synthetic legacy resource", url: "javascript:alert(1)" },
+  ] });
   for (const section of ["A", "B"]) {
     const offering = await prisma.offering.create({ data: { id: "ilh-ci-class-" + section.toLowerCase(), courseId: course.id,
       courseSpecId: spec.id, lecturerId: lecturer.id, term: "ILH-CI", sectionCode: section, status: "Active", capacity: 10 } });

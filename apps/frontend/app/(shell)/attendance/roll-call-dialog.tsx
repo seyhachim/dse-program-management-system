@@ -10,6 +10,8 @@ interface RollCallDialogProps {
   offering: OfferingView | null;
   date: string;
   week: number | null;
+  scheduledDates?: readonly string[];
+  today?: string;
   records: AttendanceRecordView[];
   semesterNotes: StudentSemesterNoteView[];
   semesterNotesState: "loading" | "ready" | "error";
@@ -45,7 +47,7 @@ export function RollCallDialog(props: RollCallDialogProps) {
   }, [confirmedContext, contextKey]);
 
   if (!open) return null;
-  if (confirmedContext === contextKey) return <ActiveRollCallDialog {...props} />;
+  if (confirmedContext === contextKey) return <ActiveRollCallDialog key={contextKey} {...props} />;
 
   const courseTitle = offering?.course?.title ?? offering?.course?.code ?? "Course";
   const courseCode = offering?.course?.code ?? "Course";
@@ -84,3 +86,4 @@ export function RollCallDialog(props: RollCallDialogProps) {
     </Dialog>
   );
 }
+
