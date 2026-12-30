@@ -95,12 +95,25 @@ export type AttendanceMotivationBadge =
   | "Reliable Learner"
   | "Perfect Attendance";
 
+export interface AttendanceHistoryEntry {
+  sessionId: string;
+  date: string;
+  status: AttendanceStatus | null;
+  permissionPending: boolean;
+}
+
 export interface AttendanceStudentSummary {
   attendanceRate: number | null;
   attendedSessions: number;
   markedSessions: number;
   counts: Record<AttendanceStatus, number>;
   badges: AttendanceMotivationBadge[];
+  /** Optional for compatibility with older API responses. Saved records only. */
+  recordedSessions?: number;
+  permissionPendingCount?: number;
+  history?: AttendanceHistoryEntry[];
+  /** Dates where all materialized delivery observations say class did not occur. */
+  reportedNoClassDates?: string[];
 }
 
 export interface AttendanceCheckpointView {
@@ -176,3 +189,4 @@ export interface StudentSemesterNoteView {
   version: number;
   updatedAt: string | null;
 }
+

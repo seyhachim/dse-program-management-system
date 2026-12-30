@@ -692,7 +692,7 @@ export function AttendanceClient() {
           }}
         />
       ) : null}
-      <RollCallDialog open={rollCallOpen} offering={selectedOffering} date={date} week={teachingWeek} records={records} semesterNotes={semesterNotesQuery.isSuccess ? semesterNotes : []} semesterNotesState={semesterNotesQuery.isError ? "error" : semesterNotesQuery.isSuccess ? "ready" : "loading"} saving={saving} saveError={mutationError} onUpdateRecord={updateRecord} onRequestClose={requestRollCallClose} onSaveAndClose={saveRollCallAndClose} />
+      <RollCallDialog open={rollCallOpen} offering={selectedOffering} date={date} week={teachingWeek} scheduledDates={historyQuery.isSuccess ? weekOverview.weeks.flatMap((item) => item.dates) : undefined} today={localDateValue()} records={records} semesterNotes={semesterNotesQuery.isSuccess ? semesterNotes : []} semesterNotesState={semesterNotesQuery.isError ? "error" : semesterNotesQuery.isSuccess ? "ready" : "loading"} saving={saving} saveError={mutationError} onUpdateRecord={updateRecord} onRequestClose={requestRollCallClose} onSaveAndClose={saveRollCallAndClose} />
       <StudentRecheckDialog open={Boolean(recheckRecord)} initialMode={recheckMode} offeringId={offeringId} date={date} expectedUpdatedAt={recheckReviewedVersion === session?.updatedAt ? recheckReviewedVersion : null} record={recheckRecord} hasPrevious={recheckMode === "standard" && recheckIndex > 0} hasNext={recheckMode === "standard" && recheckIndex >= 0 && recheckIndex < records.length - 1} onPrevious={() => moveRecheck(-1)} onNext={() => moveRecheck(1)} onClose={() => { setRecheckStudentId(null); setRecheckMode("standard"); }} onSaved={handleRecheckSaved} />
     </>
   );
@@ -718,3 +718,4 @@ function recheckTone(state: AttendanceRecheckState): string {
 function HistoryCount({ label, value }: { label: string; value: number }) {
   return <div><dt className="text-[11px] leading-tight text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold tabular-nums text-foreground">{value}</dd></div>;
 }
+

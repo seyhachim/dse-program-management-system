@@ -28,23 +28,26 @@ describe("Roll Call dialog layout", () => {
     const latinName = rollCallDialogSource.indexOf("{current.studentName}", khmerName);
     expect(khmerName).toBeGreaterThan(-1);
     expect(latinName).toBeGreaterThan(khmerName);
-    expect(rollCallDialogSource).toContain("2xl:text-9xl");
-    expect(rollCallDialogSource).toContain("2xl:text-8xl");
-    expect(rollCallDialogSource).toContain("max-w-[min(1100px,94vw)]");
+    expect(rollCallDialogSource).toContain("xl:text-6xl");
+    expect(rollCallDialogSource).toContain("xl:text-5xl");
+    expect(rollCallDialogSource).toContain("max-w-full");
   });
 
-  test("shows course attendance context and renders earned attendance badges", () => {
-    expect(rollCallDialogSource).toContain("Attendance this course");
-    expect(rollCallDialogSource).toContain("history.badges.map");
-    expect(rollCallDialogSource).toContain("<BadgeIcon title={badge} /> {badge}");
-    expect(rollCallDialogSource).toContain("Perfect Attendance");
-    expect(rollCallDialogSource).toContain("Reliable Learner");
+  test("defaults to classroom, gates private content and removes motivational badges", () => {
+    expect(rollCallDialogSource).toContain('useState<"classroom" | "lecturer">("classroom")');
+    expect(rollCallDialogSource).toContain("window.confirm");
+    expect(rollCallDialogSource).toContain("{privateMode ? <>");
+    expect(rollCallDialogSource).toContain("<RollCallCourseHistory");
+    expect(rollCallDialogSource).not.toContain("history.badges.map");
+    expect(rollCallDialogSource).not.toContain("BadgeIcon");
+    expect(rollCallDialogSource).not.toContain("Reliable Learner");
+    expect(rollCallDialogSource).toContain("privateMode ? selected : undefined");
   });
 
   test("reads the current student\u0027s private semester note without changing dated marks", () => {
     expect(rollCallClientSource).toContain('semesterNotes={semesterNotesQuery.isSuccess ? semesterNotes : []}');
     expect(rollCallClientSource).toContain('semesterNotesState={semesterNotesQuery.isError ? "error"');
-    expect(rollCallGuardSource).toContain('<ActiveRollCallDialog {...props} />');
+    expect(rollCallGuardSource).toContain('<ActiveRollCallDialog key={contextKey} {...props} />');
     expect(rollCallDialogSource).toContain("item.studentId === currentStudentId");
     expect(rollCallDialogSource).toContain("semesterNotesState === \"ready\"");
     expect(rollCallDialogSource).toContain('data-testid="roll-call-semester-note"');
@@ -76,7 +79,7 @@ describe("Roll Call dialog layout", () => {
     expect(rollCallGuardSource).toContain("{records.length}");
     expect(rollCallGuardSource).toContain("Start {courseCode} {sectionCode} Roll Call");
     expect(rollCallGuardSource).toContain("confirmedContext === contextKey");
-    expect(rollCallGuardSource).toContain("<ActiveRollCallDialog {...props} />");
+    expect(rollCallGuardSource).toContain("<ActiveRollCallDialog key={contextKey} {...props} />");
   });
 
   test("keeps cancel non-destructive and shortcuts inactive before confirmation", () => {
@@ -88,9 +91,10 @@ describe("Roll Call dialog layout", () => {
       "confirmedContext === contextKey",
     );
     const activeDialog = rollCallGuardSource.indexOf(
-      "<ActiveRollCallDialog {...props} />",
+      "<ActiveRollCallDialog key={contextKey} {...props} />",
     );
     expect(confirmationCheck).toBeGreaterThan(-1);
     expect(activeDialog).toBeGreaterThan(confirmationCheck);
   });
 });
+
