@@ -35,10 +35,24 @@ async function stubAttendance(page: Page, includeSecondStudent = false) {
       ? { sessionId: null, offeringId: id, date, updatedAt: null, counts,
           records: [{ studentId, studentNumber: "TEST001", studentName: "Synthetic Student",
             studentKhmerName: null, studentGender: "Male", status: null, permissionPending: false,
-            permissionPendingSince: null, note: "", checkpoints: [], recheckEligible: true },
+            permissionPendingSince: null, note: "", checkpoints: [], recheckEligible: true,
+            attendanceSummary: { attendanceRate: 75, attendedSessions: 3, markedSessions: 4, counts: { Present: 2, Late: 1, Absent: 0, Excused: 1 }, badges: ["Great Start"], recordedSessions: 5, permissionPendingCount: 1, history: [
+              { sessionId: "s1", date: "2026-09-16", status: "Present", permissionPending: false },
+              { sessionId: "s2", date: "2026-09-23", status: "Late", permissionPending: false },
+              { sessionId: "s3", date: "2026-09-30", status: "Excused", permissionPending: false },
+              { sessionId: "s4", date: "2026-10-07", status: "Present", permissionPending: false },
+              { sessionId: "s5", date: "2026-10-14", status: null, permissionPending: true },
+            ], reportedNoClassDates: [] } },
             ...(includeSecondStudent ? [{ studentId: "66666666-6666-4666-8666-666666666666", studentNumber: "TEST002", studentName: "Second Synthetic Student",
               studentKhmerName: null, studentGender: "Female", status: null, permissionPending: false,
-              permissionPendingSince: null, note: "", checkpoints: [], recheckEligible: true }] : [])] }
+              permissionPendingSince: null, note: "", checkpoints: [], recheckEligible: true,
+            attendanceSummary: { attendanceRate: 75, attendedSessions: 3, markedSessions: 4, counts: { Present: 2, Late: 1, Absent: 0, Excused: 1 }, badges: ["Great Start"], recordedSessions: 5, permissionPendingCount: 1, history: [
+              { sessionId: "s1", date: "2026-09-16", status: "Present", permissionPending: false },
+              { sessionId: "s2", date: "2026-09-23", status: "Late", permissionPending: false },
+              { sessionId: "s3", date: "2026-09-30", status: "Excused", permissionPending: false },
+              { sessionId: "s4", date: "2026-10-07", status: "Present", permissionPending: false },
+              { sessionId: "s5", date: "2026-10-14", status: null, permissionPending: true },
+            ], reportedNoClassDates: [] } }] : [])] }
       : [{ sessionId: "55555555-5555-4555-8555-555555555555", offeringId: id,
            date: "2026-10-02", updatedAt: "2026-10-02T12:00:00.000Z",
            counts: { Present: 1, Absent: 0, Late: 0, Excused: 0, PermissionPending: 0 } }] });
@@ -226,6 +240,26 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Start Roll Call" }).click();
     await page.getByRole("button", { name: "Start DSS301 M1 Roll Call" }).click();
 
+    const rollCall = page.getByRole("dialog");
+    await expect(rollCall.getByTestId("roll-call-course-history")).toHaveCount(0);
+    await expect(rollCall.getByTestId("roll-call-semester-note")).toHaveCount(0);
+    await expect(rollCall.getByText("Great Start")).toHaveCount(0);
+    await expect(rollCall.getByText("TEST002")).toHaveCount(0);
+    page.once("dialog", async (dialog) => { await dialog.dismiss(); });
+    await rollCall.getByRole("button", { name: /Switch to lecturer/ }).click();
+    await expect(rollCall.getByTestId("roll-call-course-history")).toHaveCount(0);
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await rollCall.getByRole("button", { name: /Switch to lecturer/ }).click();
+    await expect(rollCall.getByTestId("roll-call-course-history")).toContainText("75%");
+    await expect(rollCall.getByText("Great Start")).toHaveCount(0);
+    await expect(rollCall.getByRole("button", { name: "Save Attendance" })).toBeVisible();
+    await expect(rollCall.getByTestId("roll-call-course-history").locator("time")).toHaveCount(5);
+    await rollCall.getByRole("button", { name: /Switch to classroom/ }).click();
+    await expect(rollCall.getByTestId("roll-call-course-history")).toHaveCount(0);
+    await expect(rollCall.getByTestId("roll-call-semester-note")).toHaveCount(0);
+    await expect(rollCall.getByRole("textbox", { name: "Attendance note" })).toHaveCount(0);
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await rollCall.getByRole("button", { name: /Switch to lecturer/ }).click();
     const pinnedNote = page.locator('[data-testid="roll-call-semester-note"]:visible');
     await expect(pinnedNote).toHaveCount(1);
     await expect(pinnedNote).toContainText("Follow up on previous week's lab.");
@@ -258,6 +292,8 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Synthetic Student", { exact: true }).filter({ visible: true })).toBeVisible();
     await page.getByRole("button", { name: "Start Roll Call" }).click();
     await page.getByRole("button", { name: "Start DSS301 M1 Roll Call" }).click();
+    page.once("dialog", async (dialog) => { await dialog.accept(); });
+    await page.getByRole("button", { name: /Switch to lecturer/ }).click();
     await expect(page.getByText("Private semester notes are unavailable. Attendance marking still works.").filter({ visible: true })).toBeVisible();
     await expect(page.locator('[data-testid="roll-call-semester-note"]:visible')).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Present", exact: false })).toBeEnabled();
@@ -288,3 +324,4 @@ test("dirty semester note registers a browser unload guard", async ({ browser })
 
   await context.close();
 });
+
