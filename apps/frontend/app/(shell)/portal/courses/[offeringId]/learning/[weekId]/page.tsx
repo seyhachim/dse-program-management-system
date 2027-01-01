@@ -10,7 +10,7 @@ export default async function PortalLearningWeekPage({
   return (
     <>
       <LearningWeekHeader />
-      <main aria-label="Weekly lesson content" className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 lg:px-10">
+      <main aria-label="Weekly lesson content" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-3 sm:px-6 sm:py-5 lg:px-10">
         <PortalLearningHubWeek key={offeringId + ":" + weekId} offeringId={offeringId} weekId={weekId} />
       </main>
     </>

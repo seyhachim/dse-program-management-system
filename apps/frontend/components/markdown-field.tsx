@@ -17,6 +17,8 @@ const tools = [
   { name: "Tip", before: "\n> [!TIP]\n> ", after: "\n", placeholder: "Remember this" },
   { name: "Note", before: "\n> [!NOTE]\n> ", after: "\n", placeholder: "Key information" },
   { name: "Warning", before: "\n> [!WARNING]\n> ", after: "\n", placeholder: "Avoid this mistake" },
+  { name: "Khmer", before: "\n> [!KHMER]\n> ", after: "\n", placeholder: "ការពន្យល់" },
+  { name: "Flow diagram", before: "\n```flow\n", after: "\n```\n", placeholder: "Input -> Process -> Output" },
   { name: "Table", before: "\n| Topic | Explanation |\n| --- | --- |\n| ", after: " | Example |\n", placeholder: "Concept" },
   { name: "Link", before: "[", after: "](https://example.com)\n", placeholder: "Resource title" },
 ] as const;
@@ -69,7 +71,7 @@ export function MarkdownField({ label, value, onChange, maxLength }: { label: st
     </div>}
     <div className={"grid min-w-0 gap-3 " + (mode === "split" ? "xl:grid-cols-2" : "grid-cols-1")}>
       {mode !== "preview" && <textarea id={id} ref={area} value={value} onChange={e => { setMessage(""); onChange(e.target.value); }} maxLength={maxLength} className="min-h-40 w-full min-w-0 rounded-lg border border-border bg-background p-3 font-mono text-sm leading-6" />}
-      {mode !== "edit" && <div role="region" aria-label={label + " preview"} className="min-h-32 min-w-0 rounded-lg border border-border p-3 sm:p-5">{value.trim() ? <LessonMarkdown source={value}/> : <p className="text-sm text-muted-foreground">No content yet.</p>}</div>}
+      {mode !== "edit" && <div role="region" aria-label={label + " preview"} className="min-h-32 min-w-0 rounded-xl border border-sky-200 bg-card p-3 dark:border-sky-900 sm:p-5">{value.trim() ? <LessonMarkdown source={value}/> : <p className="text-sm text-muted-foreground">No content yet.</p>}</div>}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap gap-1">

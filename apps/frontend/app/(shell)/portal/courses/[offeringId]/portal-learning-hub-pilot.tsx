@@ -63,13 +63,13 @@ export function PortalLearningHubWeek({ offeringId, weekId }: { offeringId: stri
 
   const { week, previous, next } = resolved;
   return (
-    <article className="mx-auto w-full max-w-7xl space-y-5">
+    <article className="mx-auto w-full max-w-6xl space-y-4">
       <Link href={learningHubIndexHref(offeringId)} className={linkClass}><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All weeks</Link>
-      <header className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-7">
-        <p className="break-words text-sm font-medium text-muted-foreground">{data.code} · {data.title} · Class {data.sectionCode}</p>
-        <h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">Week {week.week} · {week.topic || "Topic to be announced"}</h2>
+      <header className="space-y-2 rounded-xl border border-border bg-card p-3 sm:p-5">
+        <p className="break-words text-sm font-medium text-muted-foreground">{data.code} · Class {data.sectionCode} · {data.title}</p>
+        <h2 className="break-words text-lg font-bold tracking-tight sm:text-xl">Week {week.week} · {week.topic || "Topic to be announced"}</h2>
         {week.cloCodes.length > 0 && <p className="break-words text-sm text-muted-foreground">Published week CLO references: {week.cloCodes.join(", ")}</p>}
-        {week.learningOutcomes.length > 0 && <div><h3 className="text-sm font-semibold">Learning objectives</h3><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{week.learningOutcomes.map((outcome, i) => <li key={i}>{outcome}</li>)}</ul></div>}
+        {week.learningOutcomes.length > 0 && <details><summary className="min-h-9 cursor-pointer text-sm font-semibold text-sky-800 dark:text-sky-300">Learning objectives</summary><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{week.learningOutcomes.map((outcome, i) => <li key={i}>{outcome}</li>)}</ul></details>}
       </header>
       <section aria-label="Interactive Learning Hub" className="space-y-4">
         <p className="text-xs leading-relaxed text-muted-foreground">Self-paced formative learning. Quiz and practice do not affect grades, attendance or formal CLO attainment.</p>

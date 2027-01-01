@@ -130,7 +130,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await panel.getByLabel("Test — practical challenge", { exact: true }).fill("Write a heading and explain it.");
       await panel.getByRole("button", { name: "Add reading card" }).click();
       await panel.getByLabel("Reading title 1").fill("Understand headings");
-      const richText = "# Semantic headings\n\nA **semantic heading** describes the ==structure==.\n\n## Example\n\n```html\n<h1>My title</h1>\n```\n\n| Element | Meaning |\n| --- | --- |\n| h1 | Heading |\n\n> [!TIP]\n> សូមចងចាំ HTML\n\n[Guide](https://example.com/guide)\n\n<img src=x onerror=alert(1)>\n\n[Unsafe](javascript:alert)";
+      const richText = "# Semantic headings\n\nA **semantic heading** describes the ==structure==.\n\n## Example\n\n```html\n<h1>My title</h1>\n```\n\n| Element | Meaning |\n| --- | --- |\n| h1 | Heading |\n\n> [!TIP]\n> សូមចងចាំ HTML\n\n[Guide](https://example.com/guide)\n\n<img src=x onerror=alert(1)>\n\n[Unsafe](javascript:alert)\n\n> [!KHMER]\n> សូមអាន HTML\n\n```flow\nHTML -> Browser -> Page\n```";
       await panel.getByLabel("Reading text 1 Markdown file", { exact: true }).setInputFiles({ name: "synthetic.md", mimeType: "text/markdown", buffer: Buffer.from(richText) });
       await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
       const readingEditor = panel.getByRole("group", { name: "Reading text 1 editor", exact: true });
@@ -156,6 +156,9 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       const downloadPromise = staff.waitForEvent("download");
       await readingEditor.getByRole("button", { name: "Export .md" }).click();
       expect((await downloadPromise).suggestedFilename()).toBe("reading-text-1.md");
+      await panel.getByRole("button", { name: "Add reading card" }).click();
+      await panel.getByLabel("Reading title 2").fill("Second concept");
+      await panel.getByLabel("Reading text 2", { exact: true }).fill("Practice the second concept.");
       await panel.getByRole("button", { name: "Add runnable example" }).click();
       await panel.getByLabel("Example title 1").fill("Example one");
       await panel.getByLabel("Example explanation 1", { exact: true }).fill("Run this example and inspect the heading.");
@@ -220,7 +223,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.getByRole("navigation", { name: "Primary mobile navigation" })).toBeVisible();
       await mobile.getByRole("button", { name: "Enter Focus Mode" }).click();
       await expect(focus).toBeVisible();
-      for (const width of [768, 1280, 375]) {
+      for (const width of [320, 768, 1280, 375]) {
         await mobile.setViewportSize({ width, height: 850 });
         await noHorizontalOverflow(mobile);
         await expect(mobile.getByRole("button", { name: "Exit Focus Mode" })).toBeVisible();
@@ -245,6 +248,23 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.getByRole("heading", { name: "Synthetic mobile HTML lesson" })).toBeVisible();
       await expect(mobile.getByRole("heading", { name: "Understand headings" })).toBeVisible();
       const rich = mobile.getByRole("region", { name: "Read", exact: true });
+      await expect(rich.getByText("Reading 1 of 2")).toBeVisible();
+      await expect(rich.getByRole("complementary", { name: "khmer" })).toHaveAttribute("lang", "km");
+      await expect(rich.getByRole("list", { name: "Process diagram" })).toContainText("Browser");
+      const lessonNav = mobile.getByRole("navigation", { name: "Lesson sections" });
+      for (const mode of ["light", "dark"] as const) {
+        await mobile.emulateMedia({ colorScheme: mode });
+        await expect(mobile.locator("html")).toHaveClass(new RegExp("\\b" + mode + "\\b"));
+        for (const width of [320, 375, 768, 1280]) {
+          await mobile.setViewportSize({ width, height: 850 });
+          await noHorizontalOverflow(mobile);
+          await expect.poll(() => lessonNav.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+        }
+      }
+      await mobile.setViewportSize({ width: 375, height: 850 });
+      await rich.getByRole("button", { name: "Next reading" }).click();
+      await expect(rich.getByRole("heading", { name: "Second concept" })).toBeVisible();
+      await rich.getByRole("button", { name: "Previous reading" }).click();
       await expect(rich.getByRole("heading", { name: "Semantic headings" })).toBeVisible();
       await expect(rich.getByRole("heading", { name: "Example", exact: true })).toBeVisible();
       await expect(rich.locator("strong").filter({ hasText: "semantic heading" })).toBeVisible();
@@ -257,13 +277,14 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       expect(await mobile.evaluate(() => navigator.clipboard.readText())).toBe("<h1>My title</h1>");
       const lessonMain = mobile.getByRole("main", { name: "Weekly lesson content" });
       await expect.poll(() => lessonMain.evaluate(e => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
-      await mobile.getByRole("button", { name: "Continue to Try" }).scrollIntoViewIfNeeded();
+      await mobile.getByRole("button", { name: "Next reading" }).scrollIntoViewIfNeeded();
       await expect.poll(() => lessonMain.evaluate(e => e.scrollTop)).toBeGreaterThan(0);
       await expect(rich.locator("pre code")).toHaveText("<h1>My title</h1>");
       await expect(rich.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "https://example.com/guide");
       await expect(rich.locator("img")).toHaveCount(0);
       await expect(rich.getByRole("link", { name: "Unsafe" })).toHaveCount(0);
       await noHorizontalOverflow(mobile);
+      await mobile.getByRole("button", { name: "Next reading" }).click();
       await mobile.getByRole("button", { name: "Continue to Try" }).click();
       await mobile.getByRole("button", { name: "Run code" }).click();
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("First example")).toBeVisible();
@@ -277,19 +298,25 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile.frameLocator('iframe[title="Isolated practice preview"]').getByText("Edited second example")).toBeVisible();
       await mobile.getByLabel("Choose an example").selectOption("0");
       await expect(mobile.getByLabel("HTML editor")).toHaveValue("<h1>First example</h1>");
-      await mobile.getByRole("button", { name: "Continue to Test" }).click();
+      await lessonNav.getByRole("button", { name: /Lab/ }).click();
       await expect(mobile.getByLabel("HTML editor")).toHaveValue("<main><h1>My page</h1></main>");
       await mobile.getByRole("checkbox", { name: "The heading appears." }).check();
       await expect(mobile.getByText("1 of 1 checks marked")).toBeVisible();
       await expect(mobile.getByRole("button", { name: "Submit final practice" })).toBeDisabled();
       await mobile.getByRole("button", { name: "Go to Quiz" }).click();
       await expect(mobile.getByRole("button", { name: "Submit quiz" })).toBeDisabled();
-      for (const group of await mobile.locator("fieldset").filter({ hasText: "Synthetic question" }).all()) {
+      for (let i = 0; i < 5; i++) {
+        const group = mobile.locator("fieldset").filter({ hasText: "Synthetic question " + (i + 1) });
+        await expect(group).toHaveCount(1);
         await group.getByRole("radio", { name: "Choice 1", exact: true }).check();
+        if (i < 4) await mobile.getByRole("button", { name: "Next question" }).click();
       }
+      await mobile.getByRole("button", { name: "Previous question" }).click();
+      await expect(mobile.getByRole("radio", { name: "Choice 1", exact: true })).toBeChecked();
+      await mobile.getByRole("button", { name: "Next question" }).click();
       await mobile.getByRole("button", { name: "Submit quiz" }).click();
       await expect(mobile.getByText("Recorded: 5/5", { exact: true })).toBeVisible();
-      await mobile.getByRole("button", { name: "Return to Test" }).click();
+      await mobile.getByRole("button", { name: "Continue to Lab" }).click();
       await mobile.getByLabel("HTML editor").fill('<h1>My heading</h1><p id="security">Checking</p>');
       await mobile.getByRole("button", { name: "JS", exact: true }).click();
       await mobile.getByLabel("JS editor").fill(`let result = "unsafe"; try { parent.document.body; } catch { result = "parent blocked"; }
@@ -306,7 +333,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(mobile).toHaveURL(/\/learning\/ilh-ci-week$/);
       await mobile.getByRole("button", { name: /Quiz.*Saved quiz/ }).click();
       await expect(mobile.getByText("Recorded: 5/5", { exact: true })).toBeVisible();
-      await mobile.getByRole("button", { name: "Return to Test" }).click();
+      await mobile.getByRole("button", { name: "Continue to Lab" }).click();
       await expect(mobile.getByText("Practice submitted", { exact: true })).toBeVisible();
 
       const other = await studentB.newPage();
@@ -333,7 +360,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await panel.getByRole("button", { name: "Record feedback" }).click();
       await expect(panel.getByText("Good semantic heading.", { exact: false })).toBeVisible();
       await mobile.getByRole("button", { name: "Reload saved progress" }).click();
-      await mobile.getByRole("button", { name: /Test.*Submission saved/ }).click();
+      await mobile.getByRole("button", { name: /Lab.*Submission saved/ }).click();
       await expect(mobile.getByText("Lecturer feedback: Good semantic heading.")).toBeVisible();
       await staff.getByLabel("Course section").selectOption(B);
       const rowB = panel.getByRole("row").filter({ hasText: "Synthetic student B" });
