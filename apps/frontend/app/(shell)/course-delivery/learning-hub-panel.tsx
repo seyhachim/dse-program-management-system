@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CreateLearningHubLibraryVersionSchema, PublishLearningHubBatchSchema, type LearningHubLibraryDetail, type LearningHubLessonContent, type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission } from "@dse-pms/shared-types";
+import { LEARNING_HUB_READING_MAX, CreateLearningHubLibraryVersionSchema, PublishLearningHubBatchSchema, type LearningHubLibraryDetail, type LearningHubLessonContent, type LearningHubStaffIndex, type LearningHubStaffRoster, type LearningHubStaffSubmission } from "@dse-pms/shared-types";
 import { Button } from "@dse-pms/ui";
 import { learningHubApi } from "@/lib/learning-hub-api";
 import { MarkdownField } from "@/components/markdown-field";
@@ -76,14 +76,14 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
     <MarkdownField label="Test — practical challenge" value={content.task} maxLength={3000} onChange={(v) => change("task", v)} />
     {(["html", "css", "js"] as const).map((key) => <Field key={key} label={"Starter " + key.toUpperCase()} multiline value={content.starter[key]} maxLength={12000} onChange={(v) => change("starter", { ...content.starter, [key]: v })} />)}
     <section className="space-y-3 rounded-xl border border-border p-3">
-      <h4 className="font-semibold">Read — structured reading cards (optional)</h4>
+      <h4 className="font-semibold">Read — textbook chapter (one main reading recommended)</h4>
       <p className="text-sm text-muted-foreground">If provided, these replace the core explanation on the student Read page. Leave blank to use the core explanation above.</p>
       {(content.reading ?? []).map((block, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
         <Field label={"Reading title " + (i + 1)} value={block.title} maxLength={160} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
-        <MarkdownField label={"Reading text " + (i + 1)} value={block.text} maxLength={3000} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
+        <MarkdownField label={"Reading text " + (i + 1)} value={block.text} maxLength={LEARNING_HUB_READING_MAX} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
         <Button variant="outline" onClick={() => change("reading", (content.reading ?? []).filter((_, j) => j !== i))}>Remove reading {i + 1}</Button>
       </div>)}
-      <Button variant="outline" disabled={(content.reading?.length ?? 0) >= 12} onClick={() => change("reading", [...(content.reading ?? []), { title: "", text: "" }])}>Add reading card</Button>
+      <Button variant="outline" disabled={(content.reading?.length ?? 0) >= 12} onClick={() => change("reading", [...(content.reading ?? []), { title: "", text: "" }])}>Add reading section</Button>
     </section>
     <section className="space-y-3 rounded-xl border border-border p-3">
       <h4 className="font-semibold">Try — runnable examples (optional)</h4>
