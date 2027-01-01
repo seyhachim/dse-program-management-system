@@ -8,7 +8,9 @@ export const LearningHubQuestionSchema = z.object({
   concept: Text(120),
 }).strict().refine((q) => new Set(q.options.map((o) => o.toLowerCase())).size === 4, "Options must be distinct");
 const LearningHubStarterSchema = z.object({ html: z.string().max(12000), css: z.string().max(12000), js: z.string().max(12000) }).strict();
-export const LearningHubReadingBlockSchema = z.object({ title: Text(160), text: Text(3000) }).strict();
+// One complete, bounded textbook chapter per preferred reading entry. Legacy cards remain valid.
+export const LEARNING_HUB_READING_MAX = 12000;
+export const LearningHubReadingBlockSchema = z.object({ title: Text(160), text: Text(LEARNING_HUB_READING_MAX) }).strict();
 export const LearningHubExampleSchema = z.object({ title: Text(160), explanation: Text(1500), starter: LearningHubStarterSchema }).strict();
 export const LearningHubLessonContentSchema = z.object({
   title: Text(160), preparation: Text(3000), inClass: Text(3000), task: Text(3000),
