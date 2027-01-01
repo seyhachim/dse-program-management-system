@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { parseLessonInline, parseLessonMarkdown } from "@/lib/lesson-markdown";
+import { ArrowDown, ArrowRight, Info, Lightbulb, AlertTriangle, OctagonAlert, Languages, Bookmark } from "lucide-react";
+import { parseLessonFlow, parseLessonInline, parseLessonMarkdown, type LessonBlock } from "@/lib/lesson-markdown";
 
 function Inline({ text }: { text: string }) {
   return <span lang={/[\u1780-\u17ff]/.test(text) ? "km" : undefined}>{parseLessonInline(text).map((token, i) => {
@@ -28,6 +29,15 @@ function CodeBlock({ language, text }: { language: string; text: string }) {
   const supported = /^(js|javascript|ts|typescript|html|css|json|python|py|sql|bash|sh)$/.test(language);
   const lex = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|<!--[\s\S]*?-->|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|<\/?[\w-]+[^>]*>|\b(?:const|let|var|function|return|if|else|for|while|class|new|import|export|async|await|true|false|null|undefined|def|print|SELECT|FROM|WHERE|JOIN|INSERT|UPDATE)\b|\b\d+(?:\.\d+)?\b)/g;
   const parts = supported ? text.split(lex) : [text];
+  const flow = language === "flow" ? parseLessonFlow(text) : null;
+  if (flow) return <figure className="min-w-0 rounded-xl border border-sky-200 bg-sky-50 p-3 dark:border-sky-900 dark:bg-sky-950/40">
+    <ol aria-label="Process diagram" className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      {flow.map((step, index) => <li key={index} className="flex min-w-0 flex-col items-center gap-2 sm:flex-row">
+        {index > 0 && <><ArrowDown className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300 sm:hidden" aria-hidden="true"/><ArrowRight className="hidden h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300 sm:block" aria-hidden="true"/></>}
+        <span className="w-full rounded-lg border border-sky-300 bg-card px-3 py-2 text-center text-sm font-semibold text-sky-900 dark:border-sky-800 dark:text-sky-200"><Inline text={step}/></span>
+      </li>)}
+    </ol>
+  </figure>;
   return <div className="min-w-0 overflow-hidden rounded-xl border border-slate-700 bg-slate-950 text-slate-100">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-2 text-xs font-medium text-slate-300">
       <span className="uppercase tracking-wide">{language || "Code"}</span>
@@ -42,35 +52,43 @@ function CodeBlock({ language, text }: { language: string; text: string }) {
   </div>;
 }
 
-export function LessonMarkdown({ source }: { source: string }) {
-  const blocks = parseLessonMarkdown(source);
-  return <div className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere] text-base leading-7">
+export function LessonMarkdown(props: { source: string } | { blocks: LessonBlock[] }) {
+  const blocks = "source" in props ? parseLessonMarkdown(props.source) : props.blocks;
+  return <div className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere] text-[15px] leading-[1.75] sm:text-base">
     {blocks.map((block, i) => {
       switch (block.kind) {
         // Page and lesson already have headings; maintain hierarchy while giving
         // Markdown H1/H2/H3 a clear visual distinction.
         case "heading": {
           const H = block.level === 1 ? "h4" : block.level === 2 ? "h5" : "h6";
-          return <H key={i} className={block.level === 1 ? "mt-6 text-2xl font-bold tracking-tight" : block.level === 2 ? "mt-4 text-xl font-semibold" : "mt-3 text-lg font-semibold"}><Inline text={block.text}/></H>;
+          return <H key={i} className={block.level === 1 ? "mt-6 border-b border-sky-200 pb-2 text-xl font-bold tracking-tight text-sky-900 dark:border-sky-900 dark:text-sky-200 sm:text-2xl" : block.level === 2 ? "mt-5 text-lg font-semibold text-violet-800 dark:text-violet-300 sm:text-xl" : "mt-3 text-base font-semibold text-sky-800 dark:text-sky-300"}><Inline text={block.text}/></H>;
         }
         case "paragraph": return <p key={i} className="whitespace-pre-wrap"><Inline text={block.text}/></p>;
         case "quote": return <blockquote key={i} className="whitespace-pre-wrap rounded-r-lg border-l-4 border-primary bg-primary/5 px-4 py-3"><Inline text={block.text}/></blockquote>;
         case "callout": {
           const tone = block.tone;
-          const style = tone === "warning" || tone === "caution" ? "border-amber-600 bg-amber-500/10" : tone === "tip" ? "border-emerald-600 bg-emerald-500/10" : "border-primary bg-primary/5";
-          return <aside key={i} aria-label={tone} className={"space-y-1 rounded-r-lg border-l-4 px-4 py-3 " + style}>
-            <p className="font-semibold capitalize">{tone}</p><p className="whitespace-pre-wrap"><Inline text={block.text}/></p>
+          const tones = {
+            note: { icon: Info, label: "Note", style: "border-sky-500 bg-sky-50 text-sky-900 dark:bg-sky-950/60 dark:text-sky-100" },
+            tip: { icon: Lightbulb, label: "Tip", style: "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100" },
+            important: { icon: Bookmark, label: "Important", style: "border-violet-500 bg-violet-50 text-violet-900 dark:bg-violet-950/60 dark:text-violet-100" },
+            warning: { icon: AlertTriangle, label: "Warning", style: "border-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100" },
+            caution: { icon: OctagonAlert, label: "Caution", style: "border-red-500 bg-red-50 text-red-900 dark:bg-red-950/60 dark:text-red-100" },
+            khmer: { icon: Languages, label: "ការពន្យល់ជាភាសាខ្មែរ", style: "border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-100" },
+          } as const;
+          const { icon: Icon, label, style } = tones[tone];
+          return <aside key={i} aria-label={tone} lang={tone === "khmer" ? "km" : undefined} className={"space-y-2 rounded-xl border-l-4 px-4 py-3 " + style}>
+            <p className="flex items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 shrink-0" aria-hidden="true"/>{label}</p><p className="whitespace-pre-wrap text-foreground"><Inline text={block.text}/></p>
           </aside>;
         }
         case "rule": return <hr key={i} className="border-border"/>;
         case "code": return <CodeBlock key={i} language={block.language} text={block.text}/>;
         case "list": {
           const L = block.ordered ? "ol" : "ul";
-          return <L key={i} start={block.ordered ? block.start : undefined} className={(block.ordered ? "list-decimal" : "list-disc") + " space-y-1 pl-6"}>{block.items.map((item,j) => <li key={j}><Inline text={item}/></li>)}</L>;
+          return <L key={i} start={block.ordered ? block.start : undefined} className={(block.ordered ? "list-decimal" : "list-disc") + " space-y-2 pl-6 marker:font-bold marker:text-sky-700 dark:marker:text-sky-300"}>{block.items.map((item,j) => <li key={j} className="rounded-lg border border-border bg-muted/25 px-3 py-2"><Inline text={item}/></li>)}</L>;
         }
         case "table": return <div key={i} className="max-w-full overflow-x-auto rounded-lg border border-border" tabIndex={0} aria-label="Lesson table"><table className="w-full border-collapse text-left text-sm">
-          <thead className="bg-muted"><tr>{block.headers.map((header,j) => <th key={j} scope="col" className="border-b border-border px-3 py-2 font-semibold"><Inline text={header}/></th>)}</tr></thead>
-          <tbody>{block.rows.map((row,j) => <tr key={j} className="border-b border-border last:border-b-0">{row.map((cell,k) => <td key={k} className="px-3 py-2"><Inline text={cell}/></td>)}</tr>)}</tbody>
+          <thead className="bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200"><tr>{block.headers.map((header,j) => <th key={j} scope="col" className="border-b border-border px-3 py-2 font-semibold"><Inline text={header}/></th>)}</tr></thead>
+          <tbody>{block.rows.map((row,j) => <tr key={j} className="border-b border-border even:bg-muted/30 last:border-b-0">{row.map((cell,k) => <td key={k} className="px-3 py-2"><Inline text={cell}/></td>)}</tr>)}</tbody>
         </table></div>;
       }
     })}

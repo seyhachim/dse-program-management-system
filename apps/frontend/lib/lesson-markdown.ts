@@ -7,7 +7,7 @@ export type LessonInline = { kind: "text" | "bold" | "italic" | "highlight" | "c
 export type LessonBlock =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph" | "quote"; text: string }
-  | { kind: "callout"; tone: "note" | "tip" | "important" | "warning" | "caution"; text: string }
+  | { kind: "callout"; tone: "note" | "tip" | "important" | "warning" | "caution" | "khmer"; text: string }
   | { kind: "code"; language: string; text: string }
   | { kind: "list"; ordered: boolean; start: number; items: string[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
@@ -94,9 +94,9 @@ export function parseLessonMarkdown(source: string): LessonBlock[] {
     if (q) {
       const body: string[] = [];
       while (i < lines.length) { const m = quote.exec(current()); if (!m) break; body.push(m[1] ?? ""); i++; }
-      const marker = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.exec(body[0] ?? "");
+      const marker = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|KHMER)\]\s*$/i.exec(body[0] ?? "");
       if (marker) {
-        const tone = marker[1]!.toLowerCase() as "note" | "tip" | "important" | "warning" | "caution";
+        const tone = marker[1]!.toLowerCase() as "note" | "tip" | "important" | "warning" | "caution" | "khmer";
         blocks.push({ kind: "callout", tone, text: body.slice(1).join("\n") });
       } else blocks.push({ kind: "quote", text: body.join("\n") });
       continue;
@@ -119,4 +119,28 @@ export function parseLessonMarkdown(source: string): LessonBlock[] {
     blocks.push({ kind: "paragraph", text: body.join("\n") });
   }
   return blocks;
+}
+
+/** A small text-only diagram format. Invalid diagrams remain normal code blocks. */
+export function parseLessonFlow(text: string): string[] | null {
+  const steps = text.trim().split(/\s*->\s*/);
+  if (steps.length < 2 || steps.length > 8 || steps.some(step => !step || step.length > 80 || /[\r\n]/.test(step))) return null;
+  return steps;
+}
+
+/** Paginate only simple legacy concept lists, never split fenced code or tables.
+ * Preserve list numbering and all parsed blocks. Rich/explicit reading cards
+ * remain authored units. This is presentation only, not a content migration. */
+export function lessonConceptPages(source: string): LessonBlock[][] {
+  const blocks = parseLessonMarkdown(source);
+  const lists = blocks.filter(block => block.kind === "list" && block.ordered && block.items.length > 1);
+  if (lists.length !== 1 || blocks.some(block => block.kind !== "paragraph" && block.kind !== "list")) return [blocks];
+  const list = lists[0];
+  if (!list || list.kind !== "list" || list.items.length > 12) return [blocks];
+  const index = blocks.indexOf(list);
+  return list.items.map((item, i) => [
+    ...(i === 0 ? blocks.slice(0, index) : []),
+    { ...list, start: list.start + i, items: [item] },
+    ...(i === list.items.length - 1 ? blocks.slice(index + 1) : []),
+  ]);
 }

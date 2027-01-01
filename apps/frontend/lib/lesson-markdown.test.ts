@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLessonInline, parseLessonMarkdown, safeLessonLink } from "./lesson-markdown";
+import { parseLessonInline, parseLessonMarkdown, safeLessonLink, parseLessonFlow, lessonConceptPages } from "./lesson-markdown";
 
 describe("Safe lesson Markdown", () => {
   test("headings, formatted text, list, quote, table and fenced code preserve data", () => {
@@ -28,5 +28,24 @@ describe("Safe lesson Markdown", () => {
     expect(parseLessonInline("[bad](javascript:alert)")).toEqual([{kind:"text",text:"[bad](javascript:alert)"}]);
     expect(parseLessonInline("[Guide](https://example.com/guide)")).toEqual([{kind:"link",text:"Guide",href:"https://example.com/guide"}]);
     expect(parseLessonInline("![Diagram](https://example.com/diagram.png)")).toEqual([{kind:"link",text:"Image: Diagram",href:"https://example.com/diagram.png"}]);
+  });
+});
+
+describe("Learning layout adapters", () => {
+  test("supports explicit Khmer without changing ordinary callouts", () => {
+    expect(parseLessonMarkdown("> [!KHMER]\n> សូមចងចាំ JavaScript")).toEqual([{kind:"callout",tone:"khmer",text:"សូមចងចាំ JavaScript"}]);
+  });
+  test("text-only flow is bounded and remains literal", () => {
+    expect(parseLessonFlow("Input -> Process -> Output")).toEqual(["Input","Process","Output"]);
+    expect(parseLessonFlow("<script> -> Output")).toEqual(["<script>","Output"]);
+    for (const bad of ["One", "One -> ", "A\nB -> C", "A".repeat(81) + " -> B", Array(9).fill("A").join(" -> ")]) expect(parseLessonFlow(bad)).toBeNull();
+  });
+  test("legacy list becomes readable pages without losing text or numbering", () => {
+    expect(lessonConceptPages("Target\n\n3. Third\n4. Fourth\n\nSummary")).toEqual([
+      [{kind:"paragraph",text:"Target"},{kind:"list",ordered:true,start:3,items:["Third"]}],
+      [{kind:"list",ordered:true,start:4,items:["Fourth"]},{kind:"paragraph",text:"Summary"}],
+    ]);
+    const rich = "Intro\n\n1. One\n2. Two\n\n```js\n1. Not a concept\n```";
+    expect(lessonConceptPages(rich)).toEqual([parseLessonMarkdown(rich)]);
   });
 });
