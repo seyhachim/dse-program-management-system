@@ -49,3 +49,19 @@ describe("Learning layout adapters", () => {
     expect(lessonConceptPages(rich)).toEqual([parseLessonMarkdown(rich)]);
   });
 });
+
+
+// Textbook reading bounds and citations: legacy content remains valid.
+import { LEARNING_HUB_READING_MAX, LearningHubReadingBlockSchema } from "@dse-pms/shared-types";
+describe("ILH textbook reading", () => {
+  test("accepts legacy and longer chapters, rejects oversized content", () => {
+    expect(LearningHubReadingBlockSchema.safeParse({ title: "Week 1", text: "x".repeat(3000) }).success).toBe(true);
+    expect(LearningHubReadingBlockSchema.safeParse({ title: "Week 1", text: "x".repeat(LEARNING_HUB_READING_MAX) }).success).toBe(true);
+    expect(LearningHubReadingBlockSchema.safeParse({ title: "Week 1", text: "x".repeat(LEARNING_HUB_READING_MAX + 1) }).success).toBe(false);
+  });
+  test("references remain safe links; images never auto-load", () => {
+    expect(parseLessonInline("[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html)")).toEqual([{kind:"link",text:"RFC 9110",href:"https://www.rfc-editor.org/rfc/rfc9110.html"}]);
+    expect(parseLessonInline("![Figure](https://example.com/figure.png)")).toEqual([{kind:"link",text:"Image: Figure",href:"https://example.com/figure.png"}]);
+    expect(safeLessonLink("javascript:alert(1)")).toBeNull();
+  });
+});

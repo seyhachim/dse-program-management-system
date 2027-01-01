@@ -1,5 +1,7 @@
 import cors from "cors";
 import express, { type Express } from "express";
+import { requireAuth } from "./auth/middleware.ts";
+import { requirePermission } from "./permissions/index.ts";
 import { createRequestTimingMiddleware } from "./performance/request-timing.ts";
 import { registry } from "./plugins/registry.ts";
 import { studentsPlugin } from "../plugins/students/index.ts";
@@ -57,6 +59,10 @@ export function createApp(): Express {
     .split(",")
     .map((o) => o.trim());
   app.use(cors({ origin: origins }));
+  // The reviewed ILH library accepts up to twelve chapters plus bounded code examples.
+  // Only this authenticated staff POST needs a larger JSON envelope; leave all other routes at 100 KB.
+  app.post("/api/student-portal/manage/offerings/:offeringId/learning-hub/library",
+    requireAuth, requirePermission("courses:write"), express.json({ limit: "4mb" }));
   app.use(express.json());
   app.use("/api", createRequestTimingMiddleware());
 
