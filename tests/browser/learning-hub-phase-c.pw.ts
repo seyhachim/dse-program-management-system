@@ -374,6 +374,35 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(panel.getByText("No responses", { exact: true })).toHaveCount(5);
       await expect(panel.getByRole("row").filter({ hasText: "Synthetic student A" })).toHaveCount(0);
       await noHorizontalOverflow(staff);
+
+      // Exercise the actual HTTP envelope with all twelve allowed long sections, including UTF-8.
+      // The new immutable library version stays unpublished; the earlier class publication must remain unchanged.
+      const libraryPath = API + "/manage/offerings/" + A + "/learning-hub/library";
+      const lecturerHeaders = tokenHeader(process.env.BROWSER_SMOKE_LECTURER_TOKEN!);
+      const firstVersion = await request.get(API + "/manage/offerings/" + A + "/learning-hub", { headers: lecturerHeaders });
+      expect(firstVersion.ok()).toBeTruthy();
+      const libraryIndex = await firstVersion.json();
+      const version = libraryIndex.library.find((v: { weekId: string; version: number }) => v.weekId === WEEK && v.version === 1);
+      expect(version).toBeDefined();
+      const detailResponse = await request.get(libraryPath + "/" + version.id, { headers: lecturerHeaders });
+      expect(detailResponse.ok()).toBeTruthy();
+      const libraryDetail = await detailResponse.json();
+      const reading = Array.from({ length: 12 }, (_, i) => ({ title: "Long reading " + (i + 1), text: (i % 2 ? "ក" : "x").repeat(12000) }));
+      const input = { weekId: WEEK, expectedVersion: 1, reviewed: true, content: { ...libraryDetail.content, reading } };
+      expect(Buffer.byteLength(JSON.stringify(input), "utf8")).toBeGreaterThan(100 * 1024);
+      expect((await request.post(libraryPath, { data: input })).status()).toBe(401);
+      expect((await request.post(libraryPath, { headers: tokenHeader(tokenA), data: input })).status()).toBe(403);
+      const created = await request.post(libraryPath, { headers: lecturerHeaders, data: input });
+      expect(created.status()).toBe(201);
+      const createdVersion = await created.json();
+      const saved = await request.get(libraryPath + "/" + createdVersion.id, { headers: lecturerHeaders });
+      expect(saved.ok()).toBeTruthy();
+      expect((await saved.json()).content.reading).toEqual(reading);
+      const stillPublished = await request.get(path(A), { headers: tokenHeader(tokenA) });
+      expect((await stillPublished.json()).lesson.content.reading[0].text).toBe(richText);
+      const oversized = { excessive: "x".repeat(4 * 1024 * 1024) };
+      expect((await request.post(libraryPath, { headers: lecturerHeaders, data: oversized })).status()).toBe(413);
+      expect((await request.post(API + "/manage/offerings/" + A + "/learning-hub/publications", { headers: lecturerHeaders, data: input })).status()).toBe(413);
     } finally {
       await lecturer.close(); await studentA.close(); await studentB.close();
     }
