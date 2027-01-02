@@ -146,7 +146,7 @@ export function SelfPacedLesson({ offeringId, data, onChange, onReload }: { offe
         {Array.from({ length: readingCount }, (_, i) => <button type="button" key={i} aria-label={"Reading " + (i + 1) + (readings[i] ? ": " + readings[i]?.title : "")} aria-pressed={readingIndex === i} onClick={() => goReading(i)} className={"min-h-10 min-w-10 rounded-lg border px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-ring " + (readingIndex === i ? stages[0].selected : "border-border bg-card hover:bg-muted")}>{i + 1}</button>)}
       </div>}
       {readings.length ? <article className={panelClass}>
-        <h5 className="text-xl font-semibold text-sky-800 dark:text-sky-300">{readings[readingIndex]?.title}</h5><LessonMarkdown source={readings[readingIndex]?.text ?? ""}/>
+        <h5 className="text-xl font-semibold text-sky-800 dark:text-sky-300">{readings[readingIndex]?.title}</h5><LessonMarkdown source={readings[readingIndex]?.text ?? ""} allowYouTube/>
       </article> : <article className={panelClass}><LessonMarkdown blocks={legacyPages[readingIndex] ?? []}/></article>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {readingIndex > 0 ? <Button variant="outline" onClick={() => goReading(readingIndex - 1)}><ChevronLeft className="h-4 w-4"/> Previous reading</Button> : <span/>}

@@ -11,7 +11,67 @@ export type LessonBlock =
   | { kind: "code"; language: string; text: string }
   | { kind: "list"; ordered: boolean; start: number; items: string[] }
   | { kind: "table"; headers: string[]; rows: string[][] }
+  | { kind: "youtube"; video: LessonYouTube; text: string }
   | { kind: "rule" };
+
+export type LessonYouTube = { id: string; title: string; activity: string };
+
+const youtubeId = /^[A-Za-z0-9_-]{11}$/;
+
+/** Accept only explicit HTTPS YouTube video URLs. Never use author URLs as iframe sources. */
+export function parseYouTubeUrl(value: string): string | null {
+  if (!/^https:\/\/[^\s\\\x00-\x1f\x7f]+$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+    const host = url.hostname;
+    let id: string | null = null;
+    if (host === "youtu.be") {
+      id = /^\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
+    } else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host)) {
+      if (url.pathname === "/watch") {
+        const values = url.searchParams.getAll("v");
+        id = values.length === 1 ? values[0]! : null;
+      } else {
+        id = /^\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
+      }
+    } else if (host === "www.youtube-nocookie.com") {
+      id = /^\/embed\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname)?.[1] ?? null;
+    }
+    return id && youtubeId.test(id) ? id : null;
+  } catch { return null; }
+}
+
+const singleLine = (value: string, max: number) =>
+  value.trim().length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value);
+
+/** Settings are plain text; unknown or incomplete blocks remain inert code. */
+export function parseLessonYouTube(text: string): LessonYouTube | null {
+  const lines = text.split("\n");
+  if (lines.length !== 3) return null;
+  const url = /^url: (.+)$/.exec(lines[0] ?? "")?.[1];
+  const title = /^title: (.+)$/.exec(lines[1] ?? "")?.[1];
+  const activity = /^activity: (.+)$/.exec(lines[2] ?? "")?.[1];
+  const id = url ? parseYouTubeUrl(url) : null;
+  if (!id || !title || !activity || !singleLine(title, 160) || !singleLine(activity, 500)) return null;
+  return { id, title: title.trim(), activity: activity.trim() };
+}
+
+export function youtubeWatchUrl(id: string): string {
+  return "https://www.youtube.com/watch?v=" + id;
+}
+
+export function youtubeEmbedUrl(id: string): string {
+  return "https://www.youtube-nocookie.com/embed/" + id + "?autoplay=0&playsinline=1&cc_load_policy=1";
+}
+
+/** Serialize canonical URL only; do not preserve tracking parameters or arbitrary player options. */
+export function buildLessonYouTube(url: string, title: string, activity: string): string | null {
+  const id = parseYouTubeUrl(url.trim());
+  const cleanTitle = title.trim(), cleanActivity = activity.trim();
+  if (!id || !singleLine(cleanTitle, 160) || !singleLine(cleanActivity, 500)) return null;
+  return ["", "", "\x60\x60\x60youtube", "url: " + youtubeWatchUrl(id), "title: " + cleanTitle, "activity: " + cleanActivity, "\x60\x60\x60", "", ""].join("\n");
+}
 
 export function safeLessonLink(value: string): string | null {
   if (!/^https:\/\/[^\s\\]+$/i.test(value)) return null;
@@ -73,8 +133,11 @@ export function parseLessonMarkdown(source: string): LessonBlock[] {
       i++;
       const body: string[] = [];
       while (i < lines.length && !/^```\s*$/.test(current())) { body.push(current()); i++; }
-      if (i < lines.length) i++;
-      blocks.push({ kind: "code", language: (code[1] ?? "").toLowerCase(), text: body.join("\n") });
+      const closed = i < lines.length;
+      if (closed) i++;
+      const language = (code[1] ?? "").toLowerCase(), text = body.join("\n");
+      const video = closed && language === "youtube" ? parseLessonYouTube(text) : null;
+      blocks.push(video ? { kind: "youtube", video, text } : { kind: "code", language, text });
       continue;
     }
     const h = heading.exec(line);

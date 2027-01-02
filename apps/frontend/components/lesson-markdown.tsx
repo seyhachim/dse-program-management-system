@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowRight, Info, Lightbulb, AlertTriangle, OctagonAlert, Languages, Bookmark } from "lucide-react";
-import { parseLessonFlow, parseLessonInline, parseLessonMarkdown, type LessonBlock } from "@/lib/lesson-markdown";
+import { parseLessonFlow, parseLessonInline, parseLessonMarkdown, youtubeEmbedUrl, youtubeWatchUrl, type LessonBlock, type LessonYouTube } from "@/lib/lesson-markdown";
 
 function Inline({ text }: { text: string }) {
   return <span lang={/[\u1780-\u17ff]/.test(text) ? "km" : undefined}>{parseLessonInline(text).map((token, i) => {
@@ -52,7 +52,25 @@ function CodeBlock({ language, text }: { language: string; text: string }) {
   </div>;
 }
 
-export function LessonMarkdown(props: { source: string } | { blocks: LessonBlock[] }) {
+/** Explicit click-to-load prevents any provider request on reading/preview mount. */
+function YouTubeBlock({ video }: { video: LessonYouTube }) {
+  const [loaded, setLoaded] = useState(false);
+  return <figure className="min-w-0 max-w-full space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+    <figcaption className="font-semibold">{video.title}</figcaption>
+    {loaded ? <iframe title={video.title} src={youtubeEmbedUrl(video.id)} loading="lazy"
+      referrerPolicy="origin" sandbox="allow-scripts allow-same-origin allow-presentation"
+      allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen
+      className="aspect-video min-h-[200px] w-full rounded-lg border border-border bg-black" />
+      : <div className="flex aspect-video min-h-[200px] flex-col items-center justify-center gap-2 rounded-lg bg-muted p-4 text-center">
+        <button type="button" onClick={() => setLoaded(true)} className="min-h-11 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Load video</button>
+        <p className="text-xs text-muted-foreground">Loads an external YouTube player. No autoplay.</p>
+      </div>}
+    <a href={youtubeWatchUrl(video.id)} target="_blank" rel="noopener noreferrer" className="break-all text-sm font-medium text-primary underline underline-offset-4">Watch on YouTube (external link)</a>
+    <p className="whitespace-pre-wrap text-sm"><strong>After watching:</strong> {video.activity}</p>
+  </figure>;
+}
+
+export function LessonMarkdown(props: ({ source: string } | { blocks: LessonBlock[] }) & { allowYouTube?: boolean }) {
   const blocks = "source" in props ? parseLessonMarkdown(props.source) : props.blocks;
   return <div className="min-w-0 max-w-full space-y-4 [overflow-wrap:anywhere] text-[15px] leading-[1.75] sm:text-base">
     {blocks.map((block, i) => {
@@ -81,6 +99,7 @@ export function LessonMarkdown(props: { source: string } | { blocks: LessonBlock
           </aside>;
         }
         case "rule": return <hr key={i} className="border-border"/>;
+        case "youtube": return props.allowYouTube ? <YouTubeBlock key={i + ":" + block.video.id} video={block.video}/> : <CodeBlock key={i} language="youtube" text={block.text}/>;
         case "code": return <CodeBlock key={i} language={block.language} text={block.text}/>;
         case "list": {
           const L = block.ordered ? "ol" : "ul";
