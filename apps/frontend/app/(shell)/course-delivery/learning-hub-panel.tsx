@@ -80,7 +80,7 @@ function PublishForm({ offeringId, index, onPublished }: { offeringId: string; i
       <p className="text-sm text-muted-foreground">If provided, these replace the core explanation on the student Read page. Leave blank to use the core explanation above.</p>
       {(content.reading ?? []).map((block, i) => <div key={i} className="space-y-2 rounded-lg border border-border p-3">
         <Field label={"Reading title " + (i + 1)} value={block.title} maxLength={160} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, title: v } : b))} />
-        <MarkdownField label={"Reading text " + (i + 1)} value={block.text} maxLength={LEARNING_HUB_READING_MAX} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
+        <MarkdownField label={"Reading text " + (i + 1)} value={block.text} allowYouTube maxLength={LEARNING_HUB_READING_MAX} onChange={v => change("reading", (content.reading ?? []).map((b, j) => j === i ? { ...b, text: v } : b))} />
         <Button variant="outline" onClick={() => change("reading", (content.reading ?? []).filter((_, j) => j !== i))}>Remove reading {i + 1}</Button>
       </div>)}
       <Button variant="outline" disabled={(content.reading?.length ?? 0) >= 12} onClick={() => change("reading", [...(content.reading ?? []), { title: "", text: "" }])}>Add reading section</Button>

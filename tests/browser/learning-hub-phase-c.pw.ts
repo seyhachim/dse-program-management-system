@@ -130,7 +130,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await panel.getByLabel("Test — practical challenge", { exact: true }).fill("Write a heading and explain it.");
       await panel.getByRole("button", { name: "Add reading section", exact: true }).click();
       await panel.getByLabel("Reading title 1").fill("Understand headings");
-      const richText = "# Semantic headings\n\nA **semantic heading** describes the ==structure==.\n\n## Example\n\n```html\n<h1>My title</h1>\n```\n\n| Element | Meaning |\n| --- | --- |\n| h1 | Heading |\n\n> [!TIP]\n> សូមចងចាំ HTML\n\n[Guide](https://example.com/guide)\n\n<img src=x onerror=alert(1)>\n\n[Unsafe](javascript:alert)\n\n> [!KHMER]\n> សូមអាន HTML\n\n```flow\nHTML -> Browser -> Page\n```" + "\n\n" + "Inspect the heading, check its structure, and explain the browser result.\n\n".repeat(48) + "## Chapter end\n\nThe complete chapter is preserved.";
+      let richText = "# Semantic headings\n\nA **semantic heading** describes the ==structure==.\n\n## Example\n\n```html\n<h1>My title</h1>\n```\n\n| Element | Meaning |\n| --- | --- |\n| h1 | Heading |\n\n> [!TIP]\n> សូមចងចាំ HTML\n\n[Guide](https://example.com/guide)\n\n<img src=x onerror=alert(1)>\n\n[Unsafe](javascript:alert)\n\n> [!KHMER]\n> សូមអាន HTML\n\n```flow\nHTML -> Browser -> Page\n```" + "\n\n" + "Inspect the heading, check its structure, and explain the browser result.\n\n".repeat(48) + "## Chapter end\n\nThe complete chapter is preserved.";
       expect(richText.length).toBeGreaterThan(3000);
       expect(richText.length).toBeLessThan(12000);
       await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveAttribute("maxlength", "12000");
@@ -156,6 +156,29 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await panel.getByLabel("Reading text 1 Markdown file", { exact: true }).setInputFiles({ name: "replace.md", mimeType: "text/markdown", buffer: Buffer.from("# Replacement") });
       await readingEditor.getByRole("button", { name: "Cancel import" }).click();
       await expect(panel.getByLabel("Reading text 1", { exact: true })).toHaveValue(richText);
+      const videoId = "AbCdEF_123-";
+      const videoTitle = "Synthetic YouTube lesson";
+      const videoPrompt = "Explain the observed heading.";
+      const videoUrl = "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=0&playsinline=1&cc_load_policy=1";
+      const readingInput = readingEditor.getByLabel("Reading text 1", { exact: true });
+      await readingInput.press("Control+End");
+      await readingEditor.getByRole("button", { name: "Insert YouTube video" }).click();
+      await readingEditor.getByLabel("YouTube video URL").fill("https://evil.test/watch?v=" + videoId);
+      await readingEditor.getByLabel("Video title").fill(videoTitle);
+      await readingEditor.getByLabel("After-watching activity").fill(videoPrompt);
+      await readingEditor.getByRole("button", { name: "Insert video", exact: true }).click();
+      await expect(readingEditor.getByRole("status")).toContainText("valid HTTPS YouTube");
+      await expect(readingInput).toHaveValue(richText);
+      await readingEditor.getByLabel("YouTube video URL").fill("https://youtu.be/" + videoId + "?si=tracking");
+      await readingEditor.getByRole("button", { name: "Insert video", exact: true }).click();
+      const addition = "\n\n```youtube\nurl: https://www.youtube.com/watch?v=" + videoId + "\ntitle: " + videoTitle + "\nactivity: " + videoPrompt + "\n```\n\n";
+      await expect(readingInput).toHaveValue(richText + addition);
+      richText = (richText + addition).trim();
+      await readingInput.fill(richText);
+      await expect(preview.getByText(videoTitle, { exact: true })).toBeVisible();
+      await expect(preview.getByRole("button", { name: "Load video" })).toBeVisible();
+      await expect(preview.locator("iframe")).toHaveCount(0);
+      await expect(preview.getByRole("link", { name: "Watch on YouTube (external link)" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + videoId);
       const downloadPromise = staff.waitForEvent("download");
       await readingEditor.getByRole("button", { name: "Export .md" }).click();
       expect((await downloadPromise).suggestedFilename()).toBe("reading-text-1.md");
@@ -289,6 +312,27 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(rich.getByRole("link", { name: "Guide" })).toHaveAttribute("href", "https://example.com/guide");
       await expect(rich.locator("img")).toHaveCount(0);
       await expect(rich.getByRole("link", { name: "Unsafe" })).toHaveCount(0);
+      // Mock only the provider iframe: CI does not rely on third-party network or real media.
+      await expect(rich.locator("iframe")).toHaveCount(0);
+      let providerLoads = 0;
+      await mobile.route("https://www.youtube-nocookie.com/**", async route => {
+        providerLoads++;
+        await route.fulfill({ contentType: "text/html", body: "<p>Mock YouTube player</p>" });
+      });
+      await rich.getByRole("button", { name: "Load video" }).click();
+      const videoFrame = rich.locator("iframe");
+      await expect(videoFrame).toHaveAttribute("src", videoUrl);
+      await expect(videoFrame).toHaveAttribute("title", videoTitle);
+      await expect(videoFrame).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      await expect(videoFrame).toHaveAttribute("referrerpolicy", "origin");
+      await expect(rich.frameLocator("iframe").getByText("Mock YouTube player")).toBeVisible();
+      expect(providerLoads).toBe(1);
+      for (const width of [320, 375, 768, 1280]) {
+        await mobile.setViewportSize({ width, height: 850 });
+        await noHorizontalOverflow(mobile);
+      }
+      await mobile.setViewportSize({ width: 375, height: 850 });
+
       await noHorizontalOverflow(mobile);
       await mobile.getByRole("button", { name: "Next reading" }).click();
       await mobile.getByRole("button", { name: "Continue to Try" }).click();

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLessonInline, parseLessonMarkdown, safeLessonLink, parseLessonFlow, lessonConceptPages } from "./lesson-markdown";
+import { parseLessonInline, parseLessonMarkdown, safeLessonLink, parseLessonFlow, lessonConceptPages, parseYouTubeUrl, buildLessonYouTube, parseLessonYouTube, youtubeEmbedUrl, youtubeWatchUrl } from "./lesson-markdown";
 
 describe("Safe lesson Markdown", () => {
   test("headings, formatted text, list, quote, table and fenced code preserve data", () => {
@@ -63,5 +63,51 @@ describe("ILH textbook reading", () => {
     expect(parseLessonInline("[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html)")).toEqual([{kind:"link",text:"RFC 9110",href:"https://www.rfc-editor.org/rfc/rfc9110.html"}]);
     expect(parseLessonInline("![Figure](https://example.com/figure.png)")).toEqual([{kind:"link",text:"Image: Figure",href:"https://example.com/figure.png"}]);
     expect(safeLessonLink("javascript:alert(1)")).toBeNull();
+  });
+});
+
+
+describe("ILH-YT-R1 explicit YouTube blocks", () => {
+  const id = "AbCdEF_123-";
+  test("accepts only single-video HTTPS routes and drops tracking and player options", () => {
+    for (const url of [
+      "https://www.youtube.com/watch?v=" + id + "&si=tracking&autoplay=1",
+      "https://youtu.be/" + id + "?t=30",
+      "https://m.youtube.com/shorts/" + id,
+      "https://youtube.com/embed/" + id,
+      "https://www.youtube-nocookie.com/embed/" + id,
+    ]) expect(parseYouTubeUrl(url)).toBe(id);
+    expect(youtubeEmbedUrl(id)).toBe("https://www.youtube-nocookie.com/embed/" + id + "?autoplay=0&playsinline=1&cc_load_policy=1");
+    expect(youtubeWatchUrl(id)).toBe("https://www.youtube.com/watch?v=" + id);
+  });
+  test("rejects spoofed hosts, credentials, non-HTTPS, invalid IDs and playlists", () => {
+    for (const url of [
+      "http://www.youtube.com/watch?v=" + id,
+      "https://www.youtube.com.evil.test/watch?v=" + id,
+      "https://www.youtube.com@evil.test/watch?v=" + id,
+      "https://evil@www.youtube.com/watch?v=" + id,
+      "https://www.youtube.com:444/watch?v=" + id,
+      "https://www.youtube.com/watch?v=bad",
+      "https://www.youtube.com/watch?v=" + id + "&v=" + id,
+      "https://www.youtube.com/playlist?list=" + id,
+      "https://youtu.be/" + id + "/extra",
+      "javascript:alert(1)", "//youtu.be/" + id,
+    ]) expect(parseYouTubeUrl(url)).toBeNull();
+  });
+  test("round-trips an explicit block; ordinary URLs and raw iframe remain inert", () => {
+    const block = buildLessonYouTube("https://youtu.be/" + id + "?si=secret", "Example", "Explain the result.");
+    expect(block).not.toBeNull();
+    expect(block).not.toContain("secret");
+    const parsed = parseLessonMarkdown("Before" + block + "After");
+    expect(parsed.map(b => b.kind)).toEqual(["paragraph", "youtube", "paragraph"]);
+    expect(parsed[1]).toMatchObject({kind:"youtube", video:{id,title:"Example",activity:"Explain the result."}});
+    expect(parseLessonMarkdown("https://youtu.be/" + id)[0]?.kind).toBe("paragraph");
+    expect(parseLessonMarkdown('<iframe src="https://youtu.be/' + id + '"></iframe>')[0]?.kind).toBe("paragraph");
+    expect(parseLessonMarkdown(block!.trim().slice(0,-3))[0]?.kind).toBe("code");
+    expect(parseLessonMarkdown(block!.replace("https://www.youtube.com", "https://evil.test"))[0]?.kind).toBe("code");
+    expect(parseLessonYouTube("url: https://youtu.be/" + id + "\ntitle: Example")).toBeNull();
+    expect(buildLessonYouTube("https://youtu.be/" + id, "Title\nactivity: injected", "Prompt")).toBeNull();
+    expect(buildLessonYouTube("https://youtu.be/" + id, "x".repeat(161), "Prompt")).toBeNull();
+    expect(buildLessonYouTube("https://youtu.be/" + id, "Title", "")).toBeNull();
   });
 });
