@@ -59,7 +59,7 @@ jobs:
           echo "BROWSER_SMOKE_LECTURER_TOKEN=$(bun run gen-token --role lecturer --email lecturer@dse.dev | tail -n 1)" >> "$GITHUB_ENV"
           echo "BROWSER_SMOKE_STUDENT_TOKEN=$(bun run gen-token --role student --email ilh-ci-student-a@dse.invalid | tail -n 1)" >> "$GITHUB_ENV"
           echo "LEARNING_HUB_STUDENT_B_TOKEN=$(bun run gen-token --role student --email ilh-ci-student-b@dse.invalid | tail -n 1)" >> "$GITHUB_ENV"
-      - run: cd tests/browser && bunx playwright install --with-deps chromium
+      - run: cd tests/browser && bunx playwright install --with-deps chromium webkit
       - name: Run isolated mobile acceptance
         run: bun run --cwd tests/browser test learning-hub-phase-c.pw.ts
       - name: Upload synthetic failure artifacts

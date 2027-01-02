@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, webkit, type Locator, type Page } from "@playwright/test";
 import { DEV_TOKEN_STORAGE_KEY, newRoleContext } from "./auth.ts";
 
 const A = "ilh-ci-class-a", B = "ilh-ci-class-b", WEEK = "ilh-ci-week";
@@ -11,6 +11,26 @@ const localTime = (ms: number) => {
 const tokenHeader = (token: string) => ({ Authorization: "Bearer " + token });
 async function noHorizontalOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+}
+// A viewport-only check can miss overflow inside a clipped/scrollable card.
+async function videoFitsReading(reading: Locator) {
+  const figure = reading.locator("[data-lesson-video]");
+  const frame = figure.locator("[data-lesson-video-frame]");
+  await expect(figure).toBeVisible();
+  await expect(frame).toBeVisible();
+  await expect.poll(() => reading.evaluate(element => {
+    const figure = element.querySelector<HTMLElement>("[data-lesson-video]")!;
+    const frame = figure.querySelector<HTMLElement>("[data-lesson-video-frame]")!;
+    const child = frame.firstElementChild as HTMLElement;
+    const bounds = [element, figure, frame, child].map(node => node.getBoundingClientRect());
+    return Math.max(
+      ...bounds.slice(1).map((rect, i) => Math.max(bounds[i]!.left - rect.left, rect.right - bounds[i]!.right)),
+      figure.scrollWidth - figure.clientWidth,
+      frame.scrollWidth - frame.clientWidth,
+      child.scrollWidth - child.clientWidth,
+    );
+  })).toBeLessThanOrEqual(1);
+  await expect.poll(() => frame.evaluate(node => node.getBoundingClientRect().width)).toBeGreaterThan(100);
 }
 async function openLearning(page: Page, offering: string) {
   await page.goto("/portal/courses/" + offering);
@@ -96,6 +116,50 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
     }
   });
 
+  test("iPhone WebKit: unsaved lecturer video is contained in the narrow reading card", async () => {
+    test.setTimeout(90_000);
+    const browser = await webkit.launch();
+    try {
+      const context = await browser.newContext({ ...devices["iPhone 13"], baseURL: "http://127.0.0.1:3000" });
+      await context.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: DEV_TOKEN_STORAGE_KEY, value: process.env.BROWSER_SMOKE_LECTURER_TOKEN! });
+      const staff = await context.newPage();
+      await staff.goto("/course-delivery");
+      await staff.getByLabel("Course section").selectOption(A);
+      await staff.getByRole("link", { name: "Open Learning Hub", exact: true }).click();
+      const panel = staff.locator("section").filter({ has: staff.getByRole("heading", { name: "Interactive Learning Hub", exact: true }) }).last();
+      await panel.getByRole("button", { name: "Create library version" }).click();
+      await panel.getByRole("button", { name: "Add reading section", exact: true }).click();
+      await panel.getByLabel("Reading title 1").fill("Mobile reading");
+      const editor = panel.getByRole("group", { name: "Reading text 1 editor", exact: true });
+      await editor.getByLabel("Reading text 1", { exact: true }).fill("## Learning objectives\n\n" + "```youtube\nurl: https://www.youtube.com/watch?v=AbCdEF_123-\ntitle: Synthetic WebKit lesson\nactivity: Explain the example.\n```");
+      await editor.getByRole("button", { name: "Split", exact: true }).click();
+      const preview = editor.getByRole("region", { name: "Reading text 1 preview", exact: true });
+      let providerLoads = 0;
+      await staff.route("https://www.youtube-nocookie.com/**", async route => {
+        providerLoads++;
+        await route.fulfill({ contentType: "text/html", body: "<p>Mock WebKit video player</p>" });
+      });
+      for (const width of [320, 375, 390, 430, 768, 1280]) {
+        await staff.setViewportSize({ width, height: 850 });
+        await videoFitsReading(preview);
+        await noHorizontalOverflow(staff);
+        await expect(preview.locator("iframe")).toHaveCount(0);
+      }
+      expect(providerLoads).toBe(0);
+      await staff.setViewportSize({ width: 390, height: 850 });
+      await preview.getByRole("button", { name: "Load video" }).click();
+      await expect(preview.frameLocator("iframe").getByText("Mock WebKit video player")).toBeVisible();
+      for (const width of [320, 375, 390, 430, 768, 1280]) {
+        await staff.setViewportSize({ width, height: 850 });
+        await videoFitsReading(preview);
+        await noHorizontalOverflow(staff);
+      }
+      expect(providerLoads).toBe(1);
+      // Never save the lecturer draft; synthetic data and existing publication untouched.
+      await context.close();
+    } finally { await browser.close(); }
+  });
+
   test("lecturer authors once, publishes two schedules; student submits, lecturer reviews", async ({ browser, request }) => {
     test.setTimeout(150_000);
     const lecturer = await newRoleContext(browser, "lecturer");
@@ -178,6 +242,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(preview.getByText(videoTitle, { exact: true })).toBeVisible();
       await expect(preview.getByRole("button", { name: "Load video" })).toBeVisible();
       await expect(preview.locator("iframe")).toHaveCount(0);
+      await videoFitsReading(preview);
       await expect(preview.getByRole("link", { name: "Watch on YouTube (external link)" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + videoId);
       const downloadPromise = staff.waitForEvent("download");
       await readingEditor.getByRole("button", { name: "Export .md" }).click();
@@ -314,6 +379,7 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(rich.getByRole("link", { name: "Unsafe" })).toHaveCount(0);
       // Mock only the provider iframe: CI does not rely on third-party network or real media.
       await expect(rich.locator("iframe")).toHaveCount(0);
+      await videoFitsReading(rich);
       let providerLoads = 0;
       await mobile.route("https://www.youtube-nocookie.com/**", async route => {
         providerLoads++;
@@ -327,8 +393,9 @@ test.describe("Learning Hub isolated end-to-end mobile acceptance", () => {
       await expect(videoFrame).toHaveAttribute("referrerpolicy", "origin");
       await expect(rich.frameLocator("iframe").getByText("Mock YouTube player")).toBeVisible();
       expect(providerLoads).toBe(1);
-      for (const width of [320, 375, 768, 1280]) {
+      for (const width of [320, 375, 390, 430, 768, 1280]) {
         await mobile.setViewportSize({ width, height: 850 });
+        await videoFitsReading(rich);
         await noHorizontalOverflow(mobile);
       }
       await mobile.setViewportSize({ width: 375, height: 850 });
