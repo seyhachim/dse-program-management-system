@@ -55,16 +55,20 @@ function CodeBlock({ language, text }: { language: string; text: string }) {
 /** Explicit click-to-load prevents any provider request on reading/preview mount. */
 function YouTubeBlock({ video }: { video: LessonYouTube }) {
   const [loaded, setLoaded] = useState(false);
-  return <figure className="min-w-0 max-w-full space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+  return <figure data-lesson-video className="w-full min-w-0 max-w-full space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4">
     <figcaption className="font-semibold">{video.title}</figcaption>
-    {loaded ? <iframe title={video.title} src={youtubeEmbedUrl(video.id)} loading="lazy"
-      referrerPolicy="origin" sandbox="allow-scripts allow-same-origin allow-presentation"
-      allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen
-      className="aspect-video min-h-[200px] w-full rounded-lg border border-border bg-black" />
-      : <div className="flex aspect-video min-h-[200px] flex-col items-center justify-center gap-2 rounded-lg bg-muted p-4 text-center">
-        <button type="button" onClick={() => setLoaded(true)} className="min-h-11 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Load video</button>
-        <p className="text-xs text-muted-foreground">Loads an external YouTube player. No autoplay.</p>
-      </div>}
+    {/* Definite width prevents a minimum height from transferring to the inline size
+        via the aspect ratio in narrow mobile Safari cards. The player never sizes its parent. */}
+    <div data-lesson-video-frame className="relative aspect-video min-h-[200px] w-full min-w-0 max-w-full overflow-hidden rounded-lg bg-muted">
+      {loaded ? <iframe title={video.title} src={youtubeEmbedUrl(video.id)} loading="lazy"
+        referrerPolicy="origin" sandbox="allow-scripts allow-same-origin allow-presentation"
+        allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen
+        className="absolute inset-0 h-full w-full min-w-0 max-w-full rounded-lg border border-border bg-black" />
+        : <div className="absolute inset-0 flex min-w-0 max-w-full flex-col items-center justify-center gap-2 p-2 text-center sm:p-4">
+          <button type="button" onClick={() => setLoaded(true)} className="min-h-11 max-w-full whitespace-normal break-words rounded-lg bg-primary px-3 py-2 font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Load video</button>
+          <p className="min-w-0 max-w-full break-words text-xs text-muted-foreground">Loads an external YouTube player. No autoplay.</p>
+        </div>}
+    </div>
     <a href={youtubeWatchUrl(video.id)} target="_blank" rel="noopener noreferrer" className="break-all text-sm font-medium text-primary underline underline-offset-4">Watch on YouTube (external link)</a>
     <p className="whitespace-pre-wrap text-sm"><strong>After watching:</strong> {video.activity}</p>
   </figure>;
